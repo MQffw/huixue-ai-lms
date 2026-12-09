@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
@@ -14,16 +15,20 @@ import java.util.concurrent.TimeUnit;
 /**
  * Redis 聊天历史管理器
  * 存储格式：ai:chat:session:{userId}:{sessionId} → List<JSON消息>
- * TTL：24小时，超过自动过期
- * 上限：40条消息（20轮对话），超过自动裁剪最早消息
+ * TTL 与条数上限见 application.yml 的 hxt.ai.history（默认 24 小时 / 40 条）
+ * 注意：存储窗口供前端历史回显，大于发给模型的上下文窗口（hxt.ai.context.recent-rounds）
  */
 @Slf4j
 @Component
 public class RedisChatHistoryManager {
 
     private static final String KEY_PREFIX = "ai:chat:session:";
-    private static final long TTL_HOURS = 24;
-    private static final int MAX_MESSAGES = 40;
+
+    @Value("${hxt.ai.history.ttl-hours:24}")
+    private long ttlHours;
+
+    @Value("${hxt.ai.history.max-messages:40}")
+    private int maxMessages;
 
     @Autowired
     private StringRedisTemplate redisTemplate;
@@ -75,14 +80,14 @@ public class RedisChatHistoryManager {
             redisTemplate.opsForList().rightPush(key, userJson);
             redisTemplate.opsForList().rightPush(key, assistantJson);
 
-            // 裁剪：只保留最近 MAX_MESSAGES 条
+            // 裁剪：只保留最近 maxMessages 条
             Long size = redisTemplate.opsForList().size(key);
-            if (size != null && size > MAX_MESSAGES) {
-                redisTemplate.opsForList().trim(key, size - MAX_MESSAGES, -1);
+            if (size != null && size > maxMessages) {
+                redisTemplate.opsForList().trim(key, size - maxMessages, -1);
             }
 
-            // 设置 TTL 24小时
-            redisTemplate.expire(key, TTL_HOURS, TimeUnit.HOURS);
+            // 刷新 TTL
+            redisTemplate.expire(key, ttlHours, TimeUnit.HOURS);
 
             log.debug("Redis历史已保存: key={}, size={}", key, redisTemplate.opsForList().size(key));
         } catch (JsonProcessingException e) {

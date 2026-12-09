@@ -19,6 +19,8 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.*;
 
 /**
@@ -78,29 +80,40 @@ class CourseServiceTest {
         verify(courseMapper).update(any());
     }
 
-    // ==================== 级联删除 ====================
+    // ==================== 删除保护（不再级联清空他人排课） ====================
 
-    @Test @DisplayName("删除单个课程 → 先删排课，再删课程")
-    void deleteById_cascadeSchedule() {
-        when(courseScheduleMapper.deleteByCourseId(1)).thenReturn(3); // 3条排课关联
+    @Test @DisplayName("删除被排课引用的课程 → 拒绝，且不动任何排课")
+    void deleteById_refuseWhenScheduled() {
+        when(courseScheduleMapper.countByCourseId(1)).thenReturn(3);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> courseService.deleteById(1));
+
+        assertTrue(ex.getMessage().contains("已被 3 条课表引用"));
+        verify(courseScheduleMapper, never()).deleteByCourseId(anyInt());
+        verify(courseMapper, never()).deleteById(anyInt());
+    }
+
+    @Test @DisplayName("删除未被引用的课程 → 正常删除")
+    void deleteById_okWhenNotScheduled() {
+        when(courseScheduleMapper.countByCourseId(1)).thenReturn(0);
         when(courseMapper.deleteById(1)).thenReturn(1);
 
         courseService.deleteById(1);
 
-        verify(courseScheduleMapper).deleteByCourseId(1); // 先删排课
-        verify(courseMapper).deleteById(1);                // 再删课程
+        verify(courseMapper).deleteById(1);
+        verify(courseScheduleMapper, never()).deleteByCourseId(anyInt());
     }
 
-    @Test @DisplayName("批量删除课程 → 逐个级联删排课")
-    void deleteByIds_cascadeSchedules() {
+    @Test @DisplayName("批量删除：任一门被引用则整体拒绝")
+    void deleteByIds_refuseWhenAnyScheduled() {
         List<Integer> ids = Arrays.asList(1, 2, 3);
-        when(courseScheduleMapper.deleteByCourseId(anyInt())).thenReturn(1);
-        when(courseMapper.deleteByIds(ids)).thenReturn(3);
+        when(courseScheduleMapper.countByCourseId(1)).thenReturn(0);
+        when(courseScheduleMapper.countByCourseId(2)).thenReturn(2);
 
-        courseService.deleteByIds(ids);
+        assertThrows(IllegalArgumentException.class, () -> courseService.deleteByIds(ids));
 
-        verify(courseScheduleMapper, times(3)).deleteByCourseId(anyInt());
-        verify(courseMapper).deleteByIds(ids);
+        verify(courseMapper, never()).deleteByIds(anyList());
     }
 
     // ==================== 查询 ====================

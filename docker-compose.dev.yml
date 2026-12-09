@@ -38,7 +38,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
-    restart: "no"
+    restart: unless-stopped
 
   redis:
     image: redis:7-alpine
@@ -54,7 +54,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-    restart: "no"
+    restart: unless-stopped
 
 volumes:
   hxt-dev-mysql:

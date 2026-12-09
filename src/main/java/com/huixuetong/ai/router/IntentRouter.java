@@ -73,7 +73,6 @@ public class IntentRouter {
         Pattern.compile("退学"),
         Pattern.compile("休学"),
         Pattern.compile("宿舍"),
-        Pattern.compile("违纪处分"),
         Pattern.compile("证书"),
         Pattern.compile("考核"),
         Pattern.compile("管理制"),
@@ -118,8 +117,7 @@ public class IntentRouter {
         Pattern.compile("课程"),
         Pattern.compile("成绩"),
         Pattern.compile("考勤"),
-        Pattern.compile("缴费|欠费"),
-        Pattern.compile("就业"),
+        Pattern.compile("请假|评价"),
         Pattern.compile("记录|名单|列表")
     );
 

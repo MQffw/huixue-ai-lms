@@ -1,64 +1,34 @@
 <script setup>
-import { ref, watch, onMounted } from 'vue'
+import { onHeaderDragend } from '@/utils/elTable'
+import { ref, onMounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { queryPageApi, addEmpApi, queryInfoApi, updateEmpApi, deleteEmpApi} from '@/api/emp'
-import { queryAllApi as queryAllDeptApi } from '@/api/dept'
+import { resetPasswordApi } from '@/api/login'
 
 //职位列表数据
 const jobs = ref([{ name: '班主任', value: 1 },{ name: '讲师', value: 2 },{ name: '学工主管', value: 3 },{ name: '教研主管', value: 4 },{ name: '咨询师', value: 5 },{ name: '其他', value: 6 }])
 //性别列表数据
 const genders = ref([{ name: '男', value: 1 }, { name: '女', value: 2 }])
-//部门列表数据
-const deptList = ref([])
 
 const searchEmp = ref({
   name: '',
-  gender: '',
-  date: [],
-  begin: '',
-  end: ''
+  gender: ''
 })
 
-//侦听searchEmp中的date属性
-watch(
-  () => searchEmp.value.date,
-  (newValue, oldValue) => {
-     if(newValue.length == 2){
-      searchEmp.value.begin = newValue[0]
-      searchEmp.value.end = newValue[1]
-     }else {
-      searchEmp.value.begin = ''
-      searchEmp.value.end = ''
-     }
-  }
-)
-
-//声明token
-const token = ref('')
-
-onMounted(async () => {
+onMounted(() => {
   handleSearch()
-
-  //加载所有部门数据
-  const result = await queryAllDeptApi();
-  if(result.code){
-    deptList.value = result.data
-  }
-
-  //加载localStorage存储的员工登录信息
-  const loginUser =  localStorage.getItem('loginUser');
-  if(loginUser){
-    token.value = JSON.parse(loginUser).token
-  }
 })
 
 //查询员工
 const handleSearch = async () => {
-  console.log('Search:', searchEmp.value)
-  const result = await queryPageApi(searchEmp.value.name, searchEmp.value.gender, searchEmp.value.begin, searchEmp.value.end, currentPage.value, pageSize.value);
-  if(result.code){
-    empList.value = result.data.rows
-    total.value = result.data.total
+  try {
+    const result = await queryPageApi(searchEmp.value.name, searchEmp.value.gender, currentPage.value, pageSize.value);
+    if (result.code === 1) {
+      empList.value = result.data.rows
+      total.value = result.data.total
+    }
+  } catch (e) {
+    // 错误提示由 request 拦截器统一处理，这里避免未捕获异常打断后续逻辑
   }
 }
 
@@ -66,10 +36,7 @@ const handleReset = () => {
   // 清空表单
   searchEmp.value = {
     name: '',
-    gender: '',
-    date: [],
-    begin: '',
-    end: ''
+    gender: ''
   }
   handleSearch()
 }
@@ -112,20 +79,22 @@ const handleCurrentChange = (val) => {
 
 // 操作处理
 const handleEdit = async (id) => {
-  console.log('Edit:', id)
-  const result = await queryInfoApi(id);
-  if(result.code){
-    dialogVisible.value = true
-    dialogTitle.value = '修改员工'
-    employee.value = result.data
-
-    //处理返回的工作经历信息
-    let exprList = employee.value.exprList;
-    if(exprList && exprList.length > 0){
-      exprList.forEach(expr => {
-        expr.exprDate = [expr.begin, expr.end]
-      })
+  try {
+    const result = await queryInfoApi(id)
+    if (result.code !== 1 || !result.data) {
+      ElMessage.error(result.msg || '查询员工详情失败')
+      return
     }
+    dialogTitle.value = '修改员工'
+    // 后端返回的是完整手机号，直接回显，改或不改都能正常提交
+    employee.value = { ...result.data }
+
+    dialogVisible.value = true
+    // 弹窗内容首次打开才渲染，等一个 tick 再清校验，避免 ref 为 null
+    await nextTick()
+    employeeFormRef.value?.clearValidate()
+  } catch (e) {
+    // 错误提示由 request 拦截器统一处理
   }
 }
 
@@ -148,123 +117,132 @@ const handleDelete = async (id) => {
   })
 }
 
+// 时间显示：列表列宽有限，只到日期
+import { fmtDate } from '@/utils/format'
+
+// 重置密码为默认密码（管理员）
+const handleResetPassword = (row) => {
+  ElMessageBox.confirm(
+    `确定将「${row.name}（${row.empNo}）」的密码重置为默认密码 123456 吗？重置后该账号登录时必须先修改密码。`,
+    '重置密码',
+    { confirmButtonText: '确定重置', cancelButtonText: '取消', type: 'warning' }
+  ).then(async () => {
+    const result = await resetPasswordApi('teacher', row.id)
+    if (result.code === 1) {
+      ElMessage.success('已重置为 123456，该账号下次登录需修改密码')
+    } else {
+      ElMessage.error(result.msg || '重置失败')
+    }
+  }).catch(() => {})
+}
+
 //新增员工
-const addEmp = () => {
-  dialogVisible.value = true
+const addEmp = async () => {
   dialogTitle.value = '新增员工'
+  // 这里一定要用全新的空白对象，不能调 resetFields：
+  // el-form 的 resetFields 是重置为"表单首次挂载时的快照"，
+  // 如果先编辑过某个员工，表单快照里就是那个员工的数据，新增时会被原样写回来，
+  // 表单看起来"没清空"，用户以为填好了其实提交的是上一个员工的信息。
   employee.value = {
-    username: '',
+    empNo: '',
     name: '',
     gender: '',
     phone: '',
-    job: '',
-    salary: '',
-    deptId: '',
-    entryDate: '',
-    image: '',
-    exprList: []
+    job: ''
   }
-  employeeFormRef.value.resetFields()
+  dialogVisible.value = true
+  await nextTick()
+  employeeFormRef.value?.clearValidate()
 }
 
 
 //新增/修改表单
 const employeeFormRef = ref(null)
 const employee = ref({
-  username: '',
+  empNo: '',
   name: '',
   gender: '',
   phone: '',
-  job: '',
-  salary: '',
-  deptId: '',
-  entryDate: '',
-  image: '',
-  exprList: []
+  job: ''
 })
+
+// 手机号校验：后端返回的是完整号码，编辑时原样回显，按 11 位规则校验即可
+const validatePhone = (rule, value, callback) => {
+  const phone = (value || '').trim()
+  if (!phone) {
+    return callback(new Error('请输入手机号'))
+  }
+  if (!/^1[3-9]\d{9}$/.test(phone)) {
+    return callback(new Error('请输入有效的11位手机号'))
+  }
+  callback()
+}
 
 //表单校验规则
 // 验证规则
 const rules = ref({
-  username: [
-    { required: true, message: '请输入用户名', trigger: 'blur' },
-    { min: 2, max: 20, message: '用户名长度应在2到20个字符之间', trigger: 'blur' }
+  empNo: [
+    { required: true, message: '请输入工号', trigger: 'blur' },
+    { pattern: /^\d{4}[23]\d{5}$/, message: '格式：年份+身份码(2教师/3管理员)+5位序号，如 2026200001', trigger: 'blur' }
   ],
   name: [
     { required: true, message: '请输入姓名', trigger: 'blur' },
-    { min: 2, max: 10, message: '姓名长度应在2到10个字符之间', trigger: 'blur' }
+    { min: 2, max: 50, message: '姓名长度应在2到50个字符之间', trigger: 'blur' }
   ],
   gender: [
     { required: true, message: '请选择性别', trigger: 'change' }
   ],
   phone: [
-    { required: true, message: '请输入手机号', trigger: 'blur' },
-    { pattern: /^1\d{10}$/, message: '请输入有效的手机号', trigger: 'blur' }
+    { validator: validatePhone, trigger: ['blur', 'change'] }
   ]
 });
 
 // 控制弹窗
 const dialogVisible = ref(false)
 const dialogTitle = ref('新增员工')
-
-// 图片上传成功后触发
-const handleAvatarSuccess = (response,uploadFile) => {
-  employee.value.image = response.data
-}
-// 文件上传之前触发
-const beforeAvatarUpload = (rawFile) => {
-  if (rawFile.type !== 'image/jpeg' && rawFile.type !== 'image/png') {
-    ElMessage.error('只支持上传图片')
-    return false
-  } else if (rawFile.size / 1024 / 1024 > 10) {
-    ElMessage.error('只能上传10M以内图片')
-    return false
-  }
-  return true
-}
-
-
-//工作经历
-//动态添加工作经历 .
-const addExprItem = () => {
-  employee.value.exprList.push({exprDate: [], begin: '', end: '', company: '', job: ''})
-}
-
-//动态删除工作经历 .
-const delExprItem = (index) => {
-  employee.value.exprList.splice(index, 1)
-}
-
-//监听-employee员工对象中的工作经历数据
-watch(employee, (newVal, oldVal) => {
-  if(employee.value.exprList) {
-    employee.value.exprList.forEach(expr => {
-      expr.begin = expr.exprDate[0]
-      expr.end = expr.exprDate[1]
-    })
-  }
-}, {deep: true})
-
+const saving = ref(false) // 保存中，防止连点重复提交
 
 //保存员工信息
 const save = async () => {
-  employeeFormRef.value.validate(async valid => {
-    if(valid){ // 校验通过
-      let result ;
-      if(employee.value.id){ //存在ID, 修改
-        result = await updateEmpApi(employee.value);
-      }else { //不存在ID, 新增
-        result = await addEmpApi(employee.value);
-      }
-      if(result.code){
-        ElMessage.success('新增员工成功')
-        dialogVisible.value = false
-        handleSearch()
-      }else {
-        ElMessage.error(result.msg)
-      }
-    }
+  if (!employeeFormRef.value || saving.value) return
+
+  // 校验不通过时一定要给反馈，否则表现就是"点了保存完全没反应"
+  try {
+    await employeeFormRef.value.validate()
+  } catch {
+    ElMessage.warning('请先补全或修正表单中标红的必填项')
+    return
+  }
+
+  const isEdit = !!employee.value.id
+
+  // 组装提交数据
+  const payload = { ...employee.value }
+
+  if (payload.phone) payload.phone = payload.phone.trim()
+  // 空串统一转 null，避免后端做数字转换时报参数错误
+  ;['job'].forEach(key => {
+    if (payload[key] === '') payload[key] = null
   })
+  if (payload.empNo) payload.empNo = payload.empNo.trim()
+  if (payload.name) payload.name = payload.name.trim()
+
+  try {
+    saving.value = true
+    const result = isEdit ? await updateEmpApi(payload) : await addEmpApi(payload)
+    if (result.code === 1) {
+      ElMessage.success(isEdit ? '修改员工成功' : '新增员工成功')
+      dialogVisible.value = false
+      if (!isEdit) currentPage.value = 1 // 新增的记录按创建时间倒序，回第一页才看得到
+      handleSearch()
+    } else {
+      ElMessage.error(result.msg || '操作失败')
+    }
+  } catch (e) {
+    // 400/500 的业务提示已由 request 拦截器统一弹出，这里兜住异常避免 unhandled rejection
+  } finally {
+    saving.value = false
+  }
 }
 
 // 存储选中的 ID
@@ -322,17 +300,6 @@ const deleteByIds = async () => {
           </el-select>
         </el-form-item>
 
-        <el-form-item label="入职日期">
-          <el-date-picker
-            v-model="searchEmp.date"
-            type="daterange"
-            range-separator="至"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-            value-format="YYYY-MM-DD"
-          ></el-date-picker>
-        </el-form-item>
-
         <el-form-item>
           <el-button type="primary" @click="handleSearch">查询</el-button>
           <el-button type="danger" @click="handleReset">清空</el-button>
@@ -342,26 +309,23 @@ const deleteByIds = async () => {
 
     <!-- 表格 -->
     <div class="table-card">
-      <el-table :data="empList" border style="width: 100%" fit @selection-change="handleSelectionChange">
+      <el-table :data="empList" border style="width: 100%" fit @selection-change="handleSelectionChange" @header-dragend="onHeaderDragend">
         <el-table-column type="selection" width="55" align="center"></el-table-column>
+        <el-table-column prop="empNo" label="工号" width="120" align="center"></el-table-column>
         <el-table-column prop="name" label="姓名" width="100" align="center"></el-table-column>
         <el-table-column label="性别" width="60" align="center">
           <template #default="scope">{{ scope.row.gender == 1 ? '男' : '女' }}</template>
         </el-table-column>
-        <el-table-column label="头像" width="80" align="center">
-          <template #default="scope">
-            <img :src="scope.row.image" alt="Avatar" class="avatar" />
-          </template>
-        </el-table-column>
-        <el-table-column prop="deptName" label="部门" width="120" align="center"></el-table-column>
-        <el-table-column label="职位" width="80" align="center">
+        <el-table-column label="职位" min-width="140" align="center">
           <template #default="scope">{{ getJobTitle(scope.row.job) }}</template>
         </el-table-column>
-        <el-table-column prop="entryDate" label="入职日期" width="110" align="center"></el-table-column>
-        <el-table-column prop="updateTime" label="操作时间" align="center"></el-table-column>
-        <el-table-column label="操作" align="center" width="160">
+        <el-table-column label="最后更新" align="center" width="118">
+          <template #default="scope">{{ fmtDate(scope.row.updateTime) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" align="center" width="300">
           <template #default="scope">
             <el-button size="small" class="btn-edit" @click="handleEdit(scope.row.id)">编辑</el-button>
+            <el-button size="small" class="btn-reset" @click="handleResetPassword(scope.row)">重置密码</el-button>
             <el-button size="small" type="danger" @click="handleDelete(scope.row.id)">删除</el-button>
           </template>
         </el-table-column>
@@ -387,14 +351,14 @@ const deleteByIds = async () => {
         <!-- 第一行 -->
         <el-row :gutter="20">
           <el-col :span="12">
-            <el-form-item label="用户名" prop="username">
-              <el-input v-model="employee.username" placeholder="请输入员工用户名，2-20个字"></el-input>
+            <el-form-item label="工号" prop="empNo">
+              <el-input v-model="employee.empNo" placeholder="年份+2+5位序号，如 2026200001"></el-input>
             </el-form-item>
           </el-col>
 
           <el-col :span="12">
             <el-form-item label="姓名" prop="name">
-              <el-input v-model="employee.name" placeholder="请输入员工姓名，2-10个字"></el-input>
+              <el-input v-model="employee.name" placeholder="请输入员工姓名"></el-input>
             </el-form-item>
           </el-col>
         </el-row>
@@ -425,85 +389,9 @@ const deleteByIds = async () => {
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :span="12">
-            <el-form-item label="薪资" prop="salary">
-              <el-input v-model="employee.salary" placeholder="请输入员工薪资"></el-input>
-            </el-form-item>
-          </el-col>
-        </el-row>
-
-        <!-- 第四行 -->
-        <el-row :gutter="20">
-          <el-col :span="12">
-            <el-form-item label="所属部门">
-              <el-select v-model="employee.deptId" placeholder="请选择部门" style="width: 100%;">
-                <el-option v-for="dept in deptList" :key="dept.id" :label="dept.name" :value="dept.id"></el-option>
-              </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="入职日期">
-              <el-date-picker v-model="employee.entryDate" type="date" style="width: 100%;" placeholder="选择日期" format="YYYY-MM-DD" value-format="YYYY-MM-DD"></el-date-picker>
-            </el-form-item>
-          </el-col>
-        </el-row>
-
-        <!-- 第五行 -->
-        <el-row :gutter="20">
-          <el-col :span="24">
-            <el-form-item label="头像">
-              <el-upload
-                class="avatar-uploader"
-                action="/api/upload"
-                :headers="{'token': token}"
-                :show-file-list="false"
-                :on-success="handleAvatarSuccess"
-                :before-upload="beforeAvatarUpload"
-                >
-                <img v-if="employee.image" :src="employee.image" class="avatar" />
-                <el-icon v-else class="avatar-uploader-icon"><Plus /></el-icon>
-              </el-upload>
-            </el-form-item>
-          </el-col>
         </el-row>
 
 
-        <!-- 工作经历 -->
-        <!-- 第六行 -->
-        <el-row :gutter="10">
-          <el-col :span="24">
-            <el-form-item label="工作经历">
-              <el-button type="primary" size="small" @click="addExprItem">+ 添加工作经历</el-button>
-            </el-form-item>
-          </el-col>
-        </el-row>
-
-        <!-- 第七行 ...  工作经历 -->
-        <el-row :gutter="3" v-for="(expr, index) in employee.exprList">
-          <el-col :span="10">
-            <el-form-item size="small" label="时间" label-width="80px">
-              <el-date-picker type="daterange" v-model="expr.exprDate" range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期" format="YYYY-MM-DD" value-format="YYYY-MM-DD" ></el-date-picker>
-            </el-form-item>
-          </el-col>
-
-          <el-col :span="6">
-            <el-form-item size="small" label="公司" label-width="60px">
-              <el-input placeholder="请输入公司名称" v-model="expr.company"></el-input>
-            </el-form-item>
-          </el-col>
-
-          <el-col :span="6">
-            <el-form-item size="small" label="职位" label-width="60px">
-              <el-input placeholder="请输入职位" v-model="expr.job"></el-input>
-            </el-form-item>
-          </el-col>
-
-          <el-col :span="2">
-            <el-form-item size="small" label-width="0px">
-              <el-button type="danger" @click="delExprItem(index)">- 删除</el-button>
-            </el-form-item>
-          </el-col>
-        </el-row>
       </el-form>
 
       <!-- 底部按钮 -->

@@ -3,7 +3,6 @@ package com.huixuetong.service.impl;
 import com.huixuetong.mapper.EmpMapper;
 import com.huixuetong.mapper.StudentMapper;
 import com.huixuetong.pojo.ClazzCountOption;
-import com.huixuetong.pojo.DegreeOption;
 import com.huixuetong.pojo.JobOption;
 import com.huixuetong.service.ReportService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,22 +28,6 @@ public class ReportServiceImpl implements ReportService {
         List<Object> jobList = list.stream().map(dataMap -> dataMap.get("pos")).toList();
         List<Object> dataList = list.stream().map(dataMap -> dataMap.get("num")).toList();
         return new JobOption(jobList,dataList);
-    }
-
-    @Override
-    public List<Map<String, Object>> getEmpGenderData() {
-        return empMapper.countEmpGenderData();
-    }
-
-    @Override
-    public List<DegreeOption> getStudentDegreeData() {
-        List<Map<String, Object>> list = studentMapper.countStudentDegreeData();
-        return list.stream()
-                .map(dataMap -> new DegreeOption(
-                    dataMap.get("pos").toString(),
-                    Integer.valueOf(dataMap.get("num").toString())
-                ))
-                .toList();
     }
 
     @Override

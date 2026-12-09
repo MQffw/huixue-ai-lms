@@ -1,7 +1,10 @@
 <script setup>
+import { onHeaderDragend } from '@/utils/elTable'
 import { onMounted, ref, watch } from 'vue'
 import { queryPageApi , addApi, queryInfoApi, updateApi, deleteApi, deleteBatchApi} from '@/api/clazz'
 import { queryAllApi as queryAllEmpApi } from '@/api/emp'
+import { queryAllApi as queryAllProgramApi } from '@/api/program'
+import { queryAvailableApi as queryAvailableRoomApi } from '@/api/room'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 //学科列表数据
@@ -42,7 +45,23 @@ const deleteByIds = () => {
 onMounted(() => {
   queryPage()
   queryAllEmp()
+  queryAllProgram()
+  queryAllRoom()
 })
+
+// 教室下拉（固定教室，可空）
+let rooms = ref([])
+const queryAllRoom = async () => {
+  const r = await queryAvailableRoomApi()
+  if (r.code) rooms.value = r.data
+}
+
+// 培养方案下拉
+let programs = ref([])
+const queryAllProgram = async () => {
+  const r = await queryAllProgramApi()
+  if (r.code) programs.value = r.data
+}
 
 //所有的员工数据
 let emps = ref([])
@@ -117,7 +136,10 @@ let clazz = ref({
   beginDate: '',
   endDate: '',
   subject: '',
-  masterId: ''
+  masterId: '',
+  roomId: null,
+  programId: null,
+  currentTermNo: 1
 })
 
 //清空表单
@@ -129,7 +151,10 @@ const clearClazz = () => {
     beginDate: '',
     endDate: '',
     subject: '',
-    masterId: ''
+    masterId: '',
+    roomId: null,
+    programId: null,
+    currentTermNo: 1
   }
 }
 
@@ -260,17 +285,26 @@ const delById = async (id) => {
 
     <!-- 列表展示 -->
     <div class="table-card">
-      <el-table :data="tableData" border style="width: 100%" fit @selection-change="handleSelectionChange">
+      <el-table :data="tableData" border style="width: 100%" fit @selection-change="handleSelectionChange" @header-dragend="onHeaderDragend">
         <el-table-column type="selection" width="55" align="center"/>
         <el-table-column type="index" label="序号" width="55" align="center"/>
-        <el-table-column prop="name" label="班级名称" align="center" width="200px" />
-        <el-table-column prop="room" label="班级教室" align="center" width="100px"/>
-        <el-table-column prop="masterName" label="班主任" align="center" width="100px"/>
-        <el-table-column prop="beginDate" label="开课时间" align="center" width="150px"/>
-        <el-table-column prop="endDate" label="结课时间" align="center" width="150px"/>
-        <el-table-column prop="status" label="状态" align="center" width="130px" />
-        <el-table-column prop="updateTime" label="最后修改时间" align="center" />
-        <el-table-column label="操作" align="center" width="160">
+        <el-table-column prop="name" label="班级名称" align="center" width="170px" show-overflow-tooltip />
+        <el-table-column label="固定教室" align="center" width="110px">
+          <template #default="{ row }">{{ row.roomName || row.room || '—' }}</template>
+        </el-table-column>
+        <el-table-column prop="masterName" label="班主任" align="center" width="90px"/>
+        <el-table-column prop="programName" label="培养方案" align="center" min-width="160px" show-overflow-tooltip>
+          <template #default="{ row }">
+            <el-tag v-if="row.programName" size="small" effect="plain">{{ row.programName }}</el-tag>
+            <el-tag v-else size="small" type="info" effect="plain">未绑定</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="currentTermNo" label="学期" align="center" width="70px"/>
+        <el-table-column prop="beginDate" label="开课时间" align="center" width="110px"/>
+        <el-table-column prop="endDate" label="结课时间" align="center" width="110px"/>
+        <el-table-column prop="status" label="状态" align="center" width="100px" />
+        <el-table-column prop="updateTime" label="最后修改时间" align="center" width="130px" />
+        <el-table-column label="操作" align="center" width="150" fixed="right">
           <template #default="scope">
             <el-button class="btn-edit" size="small" @click="updateClazz(scope.row.id); resetForm(clazzFormRef)">编辑</el-button>
             <el-button type="danger" size="small" @click="delById(scope.row.id)">删除</el-button>
@@ -297,8 +331,10 @@ const delById = async (id) => {
           <el-input v-model="clazz.name" placeholder="请输入班级名称" />
         </el-form-item>
 
-        <el-form-item label="班级教室" :label-width="labelWidth" prop="room">
-          <el-input v-model="clazz.room" placeholder="请输入班级教室"/>
+        <el-form-item label="固定教室" :label-width="labelWidth">
+          <el-select v-model="clazz.roomId" placeholder="可选，班级平时上课的教室" clearable filterable style="width: 100%;">
+            <el-option v-for="r in rooms" :key="r.id" :label="`${r.code}（${r.capacity}座）`" :value="r.id" />
+          </el-select>
         </el-form-item>
 
         <el-form-item label="开课时间" :label-width="labelWidth" prop="beginDate">
@@ -319,6 +355,17 @@ const delById = async (id) => {
           <el-select v-model="clazz.subject" placeholder="请选择学科" style="width: 100%;">
             <el-option v-for="sub in subjects" :label="sub.name" :value="sub.value" />
           </el-select>
+        </el-form-item>
+
+        <el-form-item label="培养方案" :label-width="labelWidth">
+          <el-select v-model="clazz.programId" placeholder="绑定培养方案（决定要修哪些课）" clearable filterable style="width: 100%;">
+            <el-option v-for="p in programs" :key="p.id" :label="`${p.name}（${p.courseCount || 0} 门课）`" :value="p.id" />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item label="当前学期" :label-width="labelWidth">
+          <el-input-number v-model="clazz.currentTermNo" :min="1" :max="12" controls-position="right" />
+          <span style="font-size: 12px; color: #909399; margin-left: 8px">排课按此学期取方案课程</span>
         </el-form-item>
       </el-form>
 

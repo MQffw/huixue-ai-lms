@@ -1,11 +1,39 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
-import { loginApi } from '@/api/login'
+import { loginApi, captchaApi } from '@/api/login'
 import { ElMessage } from 'element-plus'
 import { useRouter } from 'vue-router'
-import { User, Lock } from '@element-plus/icons-vue'
+import { homePathOf } from '@/router'
+import { User, Lock, Key } from '@element-plus/icons-vue'
 
-let loginForm = ref({ username: '', password: '' })
+let loginForm = ref({ username: '', password: '', captchaId: '', captchaCode: '' })
+let captchaImg = ref('')
+let captchaLoading = ref(false)
+let loading = ref(false)
+
+// 拉取图形验证码（5 分钟有效、一次性，提交后无论对错都要重新拉一张）
+const loadCaptcha = async () => {
+  if (captchaLoading.value) return
+  captchaLoading.value = true
+  try {
+    const result = await captchaApi()
+    const data = result && result.data
+    if (result && result.code === 1 && data && data.captchaId && data.img) {
+      loginForm.value.captchaId = data.captchaId
+      captchaImg.value = 'data:image/png;base64,' + data.img
+      loginForm.value.captchaCode = ''
+    } else {
+      // 接口通了但没拿到图：清空，让用户看到"点击重试"
+      captchaImg.value = ''
+      ElMessage.error((result && result.msg) || '验证码加载失败，点击图片重试')
+    }
+  } catch (e) {
+    captchaImg.value = ''
+    // 网络/404 等错误提示由 request 拦截器统一弹出
+  } finally {
+    captchaLoading.value = false
+  }
+}
 let router = useRouter()
 
 let scrollProgress = ref(0)
@@ -34,23 +62,48 @@ const handleAvatarEnter = () => { isHovering.value = true }
 const handleAvatarLeave = () => { isHovering.value = false }
 
 const login = async () => {
+  if (!loginForm.value.username.trim()) {
+    ElMessage.warning('请输入工号或学号')
+    return
+  }
+  if (!loginForm.value.password) {
+    ElMessage.warning('请输入密码')
+    return
+  }
+  if (!loginForm.value.captchaCode.trim()) {
+    ElMessage.warning('请输入图形验证码')
+    return
+  }
+  if (loading.value) return
+  loading.value = true
   try {
-    const result = await loginApi(loginForm.value)
-    if (result.code) {
+    const result = await loginApi({
+      username: loginForm.value.username.trim(),
+      password: loginForm.value.password,
+      captchaId: loginForm.value.captchaId,
+      captchaCode: loginForm.value.captchaCode.trim()
+    })
+    if (result.code === 1) {
+      const { accessToken, refreshToken, user } = result.data
+      // 保持与既有页面兼容：token / name 仍放在最外层
+      localStorage.setItem('loginUser', JSON.stringify({ ...user, token: accessToken, refreshToken }))
       ElMessage.success('登录成功')
-      localStorage.setItem('loginUser', JSON.stringify(result.data))
-      router.push('/')
+      router.push(user && user.mustChangePassword ? '/force-password' : homePathOf(user && user.role))
     } else {
-      ElMessage.error(result.msg)
+      ElMessage.error(result.msg || '登录失败')
+      loadCaptcha()
     }
   } catch (error) {
-    console.error('登录请求失败:', error)
-    ElMessage.error('登录请求失败，请检查网络或服务是否启动')
+    // 错误提示由 request 拦截器统一处理
+    loadCaptcha()
+  } finally {
+    loading.value = false
   }
 }
 
 const cancel = () => {
-  loginForm.value = { username: '', password: '' }
+  loginForm.value = { username: '', password: '', captchaId: '', captchaCode: '' }
+  loadCaptcha()
 }
 
 const handleWheel = (e) => {
@@ -71,6 +124,7 @@ const animate = () => {
 }
 
 onMounted(() => {
+  loadCaptcha()
   window.addEventListener('wheel', handleWheel, { passive: false })
   window.addEventListener('mousemove', handleMouseMove)
   window.addEventListener('mousemove', handleWindowMouseMove)
@@ -178,13 +232,33 @@ onUnmounted(() => {
 
           <el-form class="login-form" label-width="0">
             <el-form-item>
-              <el-input v-model="loginForm.username" placeholder="用户名" size="large" :prefix-icon="User" />
+              <el-input v-model="loginForm.username" placeholder="工号 / 学号" size="large" :prefix-icon="User" />
             </el-form-item>
             <el-form-item>
               <el-input type="password" v-model="loginForm.password" placeholder="密码" size="large" :prefix-icon="Lock" show-password @keyup.enter="login" @focus="isPasswordFocus = true" @blur="isPasswordFocus = false" />
             </el-form-item>
             <el-form-item>
-              <el-button class="login-btn" @click="login">登 录</el-button>
+              <div class="captcha-row">
+                <el-input
+                  v-model="loginForm.captchaCode"
+                  placeholder="图形验证码"
+                  size="large"
+                  maxlength="4"
+                  :prefix-icon="Key"
+                  @keyup.enter="login"
+                />
+                <div
+                  class="captcha-box"
+                  :title="captchaImg ? '看不清？点击刷新' : '点击重新加载'"
+                  @click="loadCaptcha"
+                >
+                  <img v-if="captchaImg" :src="captchaImg" class="captcha-img" alt="图形验证码" />
+                  <span v-else class="captcha-fallback">{{ captchaLoading ? '加载中…' : '点击重试' }}</span>
+                </div>
+              </div>
+            </el-form-item>
+            <el-form-item>
+              <el-button class="login-btn" :loading="loading" @click="login">登 录</el-button>
             </el-form-item>
             <div class="extra-row">
               <el-button class="reset-btn" @click="cancel">重 置</el-button>
@@ -438,6 +512,41 @@ onUnmounted(() => {
 .login-form :deep(.el-input__inner) { color: #1a1a1a; height: 46px; font-size: 15px; }
 .login-form :deep(.el-input__inner::placeholder) { color: rgba(0, 0, 0, 0.3); }
 .login-form :deep(.el-input__prefix-inner .el-icon) { color: rgba(0, 0, 0, 0.3); }
+
+/* 图形验证码行 */
+.captcha-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.captcha-row :deep(.el-input) { flex: 1; min-width: 0; }
+.captcha-box {
+  flex: 0 0 120px;
+  width: 120px;
+  height: 46px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(0, 0, 0, 0.08);
+  background: #f8f9fa;
+  cursor: pointer;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.3s ease;
+}
+.captcha-box:hover { border-color: rgba(230, 0, 18, 0.4); }
+.captcha-img {
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  display: block;
+}
+.captcha-fallback {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.35);
+  letter-spacing: 1px;
+}
 
 /* 登录按钮：黑底 hover 变红 */
 .login-btn {

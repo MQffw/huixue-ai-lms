@@ -1,4 +1,5 @@
 <script setup>
+import { onHeaderDragend } from '@/utils/elTable'
 import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { pageAiLogsApi, aiLogDetailApi } from '@/api/aiLog'
@@ -120,7 +121,7 @@ onMounted(load)
     </div>
 
     <div class="table-card">
-      <el-table v-loading="loading" :data="rows" border>
+      <el-table v-loading="loading" :data="rows" border @header-dragend="onHeaderDragend">
         <el-table-column label="时间" width="170" align="center">
           <template #default="{ row }">{{ fmt(row.createTime) }}</template>
         </el-table-column>
@@ -182,7 +183,7 @@ onMounted(load)
           </el-descriptions>
 
           <h4 class="section-title">工具调用</h4>
-          <el-table :data="detail.toolLogs || []" border size="small">
+          <el-table :data="detail.toolLogs || []" border size="small" @header-dragend="onHeaderDragend">
             <el-table-column prop="toolName" label="工具" min-width="160" />
             <el-table-column prop="durationMs" label="耗时(ms)" width="90" align="center" />
             <el-table-column label="结果" width="80" align="center">

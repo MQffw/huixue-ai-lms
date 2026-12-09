@@ -16,7 +16,12 @@
 
     <properties>
         <java.version>18</java.version>
+        <!-- 源码里的中文字符串（提示语、统计文案）必须按 UTF-8 读写，
+             否则在 Windows 上用 mvn 编译会按 GBK 解码，运行时出现 ? 或 � -->
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <spring-ai.version>1.0.0-M6</spring-ai.version>
+        <jjwt.version>0.12.6</jjwt.version>
     </properties>
 
     <repositories>
@@ -78,11 +83,29 @@
             <version>3.0.5</version>
         </dependency>
 
-        <!-- JWT 依赖 -->
+        <!-- JWT 依赖：jjwt 0.12.x（新版 API，HS256 需 >=256bit 密钥） -->
         <dependency>
             <groupId>io.jsonwebtoken</groupId>
-            <artifactId>jjwt</artifactId>
-            <version>0.9.1</version>
+            <artifactId>jjwt-api</artifactId>
+            <version>${jjwt.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-impl</artifactId>
+            <version>${jjwt.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-jackson</artifactId>
+            <version>${jjwt.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- 只引 crypto 模块拿 BCryptPasswordEncoder，不引 Spring Security 全家桶 -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-crypto</artifactId>
         </dependency>
 
         <!-- AOP 依赖 -->

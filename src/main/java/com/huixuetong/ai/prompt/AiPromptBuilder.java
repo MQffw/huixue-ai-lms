@@ -1,6 +1,7 @@
 package com.huixuetong.ai.prompt;
 
 import com.huixuetong.ai.router.Intent;
+import com.huixuetong.utils.CurrentHolder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
@@ -110,7 +111,42 @@ public class AiPromptBuilder {
           .append("\n凡涉及“今天 / 本周 / 本月 / 最近”的问题，一律以该日期为基准；")
           .append("工具返回的实际统计区间必须在回答中回显，不得用相对词代替具体日期。");
 
+        // 8. 当前登录用户上下文（让模型理解“我 / 我的”指谁，不再反问用户要学号）
+        String userCtx = buildUserContext();
+        if (!userCtx.isEmpty()) {
+            sb.append("\n\n").append(userCtx);
+        }
+
         return sb.toString();
+    }
+
+    /** 把当前登录用户身份注入提示词，“我”即该用户本人 */
+    private String buildUserContext() {
+        Integer id = CurrentHolder.getId();
+        if (id == null) {
+            return "";
+        }
+        String name = CurrentHolder.getName();
+        String username = CurrentHolder.getUsername();
+        String role = CurrentHolder.getRole();
+        String type = CurrentHolder.getUserType();
+        String roleText = "ADMIN".equalsIgnoreCase(role) ? "管理员"
+                : ("student".equalsIgnoreCase(type) ? "学生" : "教师");
+
+        StringBuilder u = new StringBuilder();
+        u.append("【当前登录用户】\n");
+        if (name != null && !name.isBlank()) {
+            u.append("- 姓名：").append(name).append("\n");
+        }
+        u.append("- 账号：").append(username == null ? "" : username).append("\n");
+        u.append("- 角色：").append(roleText).append("\n");
+        u.append("用户若说“我”“我的”，一律指代上面这个用户本人。");
+        if ("student".equalsIgnoreCase(type)) {
+            u.append("例如“我的成绩 / 我的考勤 / 我的请假 / 我的课表”都应直接查询该学生本人的数据，不要再向用户索要学号、姓名或 ID。");
+        } else if ("teacher".equalsIgnoreCase(type)) {
+            u.append("例如“我班的成绩”“我负责的班级”指该教师负责范围内的班级。");
+        }
+        return u.toString();
     }
 
     /** 形如 2026-11-08（星期日） */

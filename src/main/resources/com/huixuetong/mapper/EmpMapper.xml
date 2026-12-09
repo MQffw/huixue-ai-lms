@@ -7,23 +7,24 @@
     <!-- 通用结果映射 -->
     <resultMap id="EmpResultMap" type="com.huixuetong.pojo.Emp">
         <id column="id" property="id" />
-        <result column="username" property="username" />
+        <result column="emp_no" property="empNo" />
         <result column="password" property="password" />
+        <result column="must_change_password" property="mustChangePassword" />
         <result column="name" property="name" />
         <result column="gender" property="gender" />
         <result column="phone" property="phone" />
         <result column="job" property="job" />
-        <result column="salary" property="salary" />
-        <result column="image" property="image" />
-        <result column="entry_date" property="entryDate" />
-        <result column="dept_id" property="deptId" />
+        <result column="role" property="role" />
+        <result column="status" property="status" />
+        <result column="login_fail_count" property="loginFailCount" />
+        <result column="locked_until" property="lockedUntil" />
         <result column="create_time" property="createTime" />
         <result column="update_time" property="updateTime" />
     </resultMap>
 
-    <!-- 根据用户名查询 -->
-    <select id="findByUsername" resultMap="EmpResultMap">
-        SELECT * FROM emp WHERE username = #{username}
+    <!-- 根据工号查询（登录） -->
+    <select id="findByEmpNo" resultMap="EmpResultMap">
+        SELECT * FROM emp WHERE emp_no = #{empNo}
     </select>
 
     <!-- 根据手机号查询（新增/修改查重用，拿的是数据库里的真实号码） -->
@@ -33,24 +34,14 @@
 
     <!-- 分页条件查询 -->
     <select id="pageList" resultMap="EmpResultMap">
-        SELECT e.*, d.name as deptName
+        SELECT e.*
         FROM emp e
-        LEFT JOIN dept d ON e.dept_id = d.id
         <where>
             <if test="name != null and name != ''">
                 AND e.name LIKE CONCAT('%', #{name}, '%')
             </if>
             <if test="gender != null">
                 AND e.gender = #{gender}
-            </if>
-            <if test="beginDate != null">
-                AND e.entry_date >= #{beginDate}
-            </if>
-            <if test="endDate != null">
-                AND e.entry_date &lt;= #{endDate}
-            </if>
-            <if test="deptId != null">
-                AND e.dept_id = #{deptId}
             </if>
         </where>
         ORDER BY e.create_time DESC
@@ -61,22 +52,12 @@
     <select id="count" resultType="java.lang.Long">
         SELECT COUNT(*)
         FROM emp e
-        LEFT JOIN dept d ON e.dept_id = d.id
         <where>
             <if test="name != null and name != ''">
                 AND e.name LIKE CONCAT('%', #{name}, '%')
             </if>
             <if test="gender != null">
                 AND e.gender = #{gender}
-            </if>
-            <if test="beginDate != null">
-                AND e.entry_date >= #{beginDate}
-            </if>
-            <if test="endDate != null">
-                AND e.entry_date &lt;= #{endDate}
-            </if>
-            <if test="deptId != null">
-                AND e.dept_id = #{deptId}
             </if>
         </where>
     </select>
@@ -91,32 +72,28 @@
 
     <!-- 新增员工 -->
     <insert id="insert" parameterType="com.huixuetong.pojo.Emp" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO emp (username, password, name, gender, phone, job, salary, image, entry_date, dept_id, create_time, update_time)
-        VALUES (#{username}, #{password}, #{name}, #{gender}, #{phone}, #{job}, #{salary}, #{image}, #{entryDate}, #{deptId}, #{createTime}, #{updateTime})
+        INSERT INTO emp (emp_no, password, must_change_password, name, gender, phone, job, role, status, create_time, update_time)
+        VALUES (#{empNo}, #{password}, IFNULL(#{mustChangePassword}, 1), #{name}, #{gender}, #{phone}, #{job},
+                IFNULL(#{role}, 'TEACHER'), IFNULL(#{status}, 1), #{createTime}, #{updateTime})
     </insert>
 
     <!-- 根据ID查询 -->
     <select id="getById" resultMap="EmpResultMap">
-        SELECT e.*, d.name as deptName
-        FROM emp e
-        LEFT JOIN dept d ON e.dept_id = d.id
-        WHERE e.id = #{id}
+        SELECT e.* FROM emp e WHERE e.id = #{id}
     </select>
 
     <!-- 更新员工 -->
     <update id="updateById" parameterType="com.huixuetong.pojo.Emp">
         UPDATE emp
         <set>
-            <if test="username != null and username != ''">username = #{username},</if>
-            <if test="password != null and password != ''">password = #{password},</if>
+            <if test="empNo != null and empNo != ''">emp_no = #{empNo},</if>
+            <if test="password != null and password != ''">password = #{password}, must_change_password = 1,</if>
             <if test="name != null and name != ''">name = #{name},</if>
             <if test="gender != null">gender = #{gender},</if>
             <if test="phone != null">phone = #{phone},</if>
             <if test="job != null">job = #{job},</if>
-            <if test="salary != null">salary = #{salary},</if>
-            <if test="image != null">image = #{image},</if>
-            <if test="entryDate != null">entry_date = #{entryDate},</if>
-            <if test="deptId != null">dept_id = #{deptId},</if>
+            <if test="role != null and role != ''">role = #{role},</if>
+            <if test="status != null">status = #{status},</if>
             update_time = #{updateTime}
         </set>
         WHERE id = #{id}
@@ -124,10 +101,7 @@
 
     <!-- 查询所有员工 -->
     <select id="findAll" resultMap="EmpResultMap">
-        SELECT e.*, d.name as deptName
-        FROM emp e
-        LEFT JOIN dept d ON e.dept_id = d.id
-        ORDER BY e.create_time DESC
+        SELECT e.* FROM emp e ORDER BY e.create_time DESC
     </select>
 
     <!-- 统计员工职位分布 -->
@@ -161,9 +135,24 @@
         GROUP BY gender
     </select>
 
-    <!-- 修改密码 -->
+    <!-- 登录失败计数/锁定写入 -->
+    <update id="updateLoginState">
+        UPDATE emp
+        SET login_fail_count = #{failCount},
+            locked_until = #{lockedUntil}
+        WHERE id = #{id}
+    </update>
+
+    <!-- 自行改密：清掉「必须改密」标记 -->
     <update id="updatePassword">
-        UPDATE emp SET password = #{newPassword}, update_time = NOW() WHERE id = #{id}
+        UPDATE emp SET password = #{newPassword}, must_change_password = 0, update_time = NOW() WHERE id = #{id}
+    </update>
+
+    <!-- 管理员重置为默认密码：置「必须改密」标记 -->
+    <update id="resetPassword">
+        UPDATE emp SET password = #{newPassword}, must_change_password = 1, login_fail_count = 0,
+                       locked_until = NULL, update_time = NOW()
+        WHERE id = #{id}
     </update>
 
 </mapper>

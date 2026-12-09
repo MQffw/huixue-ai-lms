@@ -1,7 +1,7 @@
 import request from '@/utils/request'
 
 //查询员工列表
-export const queryPageApi = (name,gender,begin,end,page,pageSize) => request.get(`/emps?name=${name}&gender=${gender}&begin=${begin}&end=${end}&page=${page}&pageSize=${pageSize}`)
+export const queryPageApi = (name, gender, page, pageSize) => request.get(`/emps?name=${encodeURIComponent(name || '')}&gender=${gender ?? ''}&page=${page}&pageSize=${pageSize}`)
 
 //添加员工
 export const addEmpApi = (data) => request.post('/emps', data)

@@ -1,7 +1,8 @@
 package com.huixuetong.controller;
 
+import com.huixuetong.security.annotation.RequiresRole;
+
 import com.huixuetong.pojo.ClazzCountOption;
-import com.huixuetong.pojo.DegreeOption;
 import com.huixuetong.pojo.JobOption;
 import com.huixuetong.pojo.PageResult;
 import com.huixuetong.pojo.Result;
@@ -13,15 +14,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
-import java.util.Map;
 
 @Slf4j
 @RequestMapping("/report")
 @RestController
 @Tag(name = "报表统计", description = "员工、学员数据统计与操作日志接口")
+@RequiresRole(value = {"ADMIN"}, description = "数据统计")
 public class ReportController {
 
     @Autowired
@@ -39,24 +39,6 @@ public class ReportController {
         return Result.success(jobOption);
     }
 
-    //统计员工性别人数
-    @Operation(summary = "统计员工性别人数")
-    @GetMapping("empGenderData")
-    public Result getEmpGenderData(){
-        log.info("统计员工性别人数");
-        List<Map<String,Object>> genderList = reportService.getEmpGenderData();
-        return Result.success(genderList);
-    }
-
-    //统计学员学历
-    @Operation(summary = "统计学员学历分布")
-    @GetMapping("/studentDegreeData")
-    public Result getStudentDegreeData(){
-        log.info("统计学员学历");
-        List<DegreeOption> degreeOptions = reportService.getStudentDegreeData();
-        return Result.success(degreeOptions);
-    }
-
     //统计班级人数
     @Operation(summary = "统计班级人数")
     @GetMapping("/studentCountData")
@@ -69,7 +51,9 @@ public class ReportController {
     //操作日志分页查询
     @Operation(summary = "操作日志分页查询")
     @GetMapping("/log/page")
-    public Result getLogPage(Integer page, Integer pageSize){
+    public Result getLogPage(
+            @RequestParam(defaultValue = "1") Integer page,
+            @RequestParam(defaultValue = "10") Integer pageSize) {
         log.info("操作日志分页查询：page={}, pageSize={}", page, pageSize);
         PageResult pageResult = empLogService.page(page, pageSize);
         return Result.success(pageResult);

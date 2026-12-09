@@ -1,5 +1,7 @@
 package com.huixuetong.controller;
 
+import com.huixuetong.security.annotation.RequiresRole;
+
 import com.huixuetong.mapper.AttendanceMapper;
 import com.huixuetong.mapper.ClazzMapper;
 import com.huixuetong.mapper.StudentMapper;
@@ -20,12 +22,14 @@ import java.util.Map;
 @RequestMapping("/attendance")
 @RestController
 @Tag(name = "考勤管理", description = "考勤记录查询与统计接口")
+@RequiresRole(value = {"TEACHER"}, description = "考勤管理")
 public class AttendanceController {
 
     @Autowired private AttendanceMapper attendanceMapper;
     @Autowired private ClazzMapper clazzMapper;
     @Autowired private StudentMapper studentMapper;
     @Autowired private AiAnswerCache aiAnswerCache;
+    @Autowired private com.huixuetong.security.scope.ScopeHelper scopeHelper;
 
     /** 分页+搜索（SQL 层过滤 + 分页，避免全量加载内存） */
     @Operation(summary = "考勤分页查询")
@@ -42,8 +46,11 @@ public class AttendanceController {
         LocalDate end = (endDate != null && !endDate.isEmpty()) ? LocalDate.parse(endDate) : null;
         int offset = (page - 1) * pageSize;
 
-        List<Attendance> records = attendanceMapper.findPage(clazzId, status, studentName, start, end, offset, pageSize);
-        long total = attendanceMapper.countByCondition(clazzId, status, studentName, start, end);
+        // P0-1 数据范围：教师只看自己班级（ADMIN 不限）
+        List<Integer> clazzIds = scopeHelper.visibleClazzIds();
+        if (clazzIds != null && clazzIds.isEmpty()) clazzIds = List.of(-1);
+        List<Attendance> records = attendanceMapper.findPage(clazzId, clazzIds, status, studentName, start, end, offset, pageSize);
+        long total = attendanceMapper.countByCondition(clazzId, clazzIds, status, studentName, start, end);
 
         return Result.success(new PageResult<>(total, records));
     }

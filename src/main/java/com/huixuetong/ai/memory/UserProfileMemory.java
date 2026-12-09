@@ -7,6 +7,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -26,6 +28,9 @@ import java.util.stream.Collectors;
 @Component
 public class UserProfileMemory {
 
+    /** last_active_at 是 DATETIME 列，必须写标准格式 */
+    private static final DateTimeFormatter PROFILE_TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
     @Autowired
     private UserProfileMapper userProfileMapper;
 
@@ -43,7 +48,7 @@ public class UserProfileMemory {
             Map<String, Integer> favTools = parseTools(profile.get("favoriteTools"));
             favTools.merge(toolName, 1, Integer::sum);
             profile.put("favoriteTools", objectMapper.writeValueAsString(favTools));
-            profile.put("lastActiveAt", new Date().toString());
+            profile.put("lastActiveAt", LocalDateTime.now().format(PROFILE_TIME_FMT));
             save(userId, profile);
         } catch (Exception e) {
             log.debug("UserProfile 记录工具失败: userId={}, tool={}", userId, toolName);
@@ -106,7 +111,7 @@ public class UserProfileMemory {
         p.put("favoriteTools", "{}");
         p.put("commonIntents", "{}");
         p.put("tags", "");
-        p.put("lastActiveAt", new Date().toString());
+        p.put("lastActiveAt", LocalDateTime.now().format(PROFILE_TIME_FMT));
         return p;
     }
 

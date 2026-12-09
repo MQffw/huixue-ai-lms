@@ -2,12 +2,9 @@ package com.huixuetong.pojo;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.annotation.JsonSerialize;
-import com.huixuetong.utils.PhoneMaskSerializer;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Data
@@ -16,24 +13,32 @@ import java.time.LocalDateTime;
 public class Emp {
     
     private Integer id;
-    private String username;
+    /** 工号（10 位数字，1 开头；登录账号） */
+    private String empNo;
     
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String password;
+    /** 1=下次登录必须修改密码（管理员重置后置 1） */
+    @JsonIgnore
+    private Integer mustChangePassword;
     
     private String name;
     private Integer gender;
 
-    // 只在 JSON 输出时脱敏；getter 保持返回真实号码，避免 MyBatis 把脱敏值写回数据库
-    @JsonSerialize(using = PhoneMaskSerializer.class)
+    // 手机号原样返回给前端（内部管理后台，编辑时直接回显完整号码）
     private String phone;
 
     private Integer job;
-    private Integer salary;  // 数据库是int，用Integer兼容
-    private String image;
-    private LocalDate entryDate;
-    private Integer deptId;
-    private String deptName;        // 部门名称（关联查询，非表字段）
+    /** ADMIN / TEACHER */
+    private String role;
+    /** 1启用 0禁用 */
+    private Integer status;
+    /** 连续登录失败次数（不对外输出） */
+    @JsonIgnore
+    private Integer loginFailCount;
+    /** 锁定截止时间（不对外输出） */
+    @JsonIgnore
+    private LocalDateTime lockedUntil;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
 }

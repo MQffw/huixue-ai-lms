@@ -1,5 +1,7 @@
 package com.huixuetong.controller;
 
+import com.huixuetong.security.annotation.RequiresRole;
+
 import com.huixuetong.mapper.AiTraceMapper;
 import com.huixuetong.pojo.PageResult;
 import com.huixuetong.pojo.Result;
@@ -21,6 +23,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/ai-logs")
 @Tag(name = "AI调用日志", description = "AI 全链路追踪查询")
+@RequiresRole(value = {"ADMIN"}, description = "AI 调用日志")
 public class AiLogController {
 
     @Autowired

@@ -1,5 +1,7 @@
 package com.huixuetong.controller;
 
+import com.huixuetong.security.annotation.RequiresRole;
+
 import com.huixuetong.pojo.PageResult;
 import com.huixuetong.pojo.Result;
 import com.huixuetong.pojo.Student;
@@ -24,6 +26,7 @@ import java.util.stream.Collectors;
 @RestController
 @Validated
 @Tag(name = "学员管理", description = "学员的增删改查接口")
+@RequiresRole(value = {"ADMIN"}, description = "师生班级信息")
 public class StudentController {
     
     @Autowired
@@ -61,6 +64,7 @@ public class StudentController {
     }
     
     @Operation(summary = "查询所有学员")
+    @RequiresRole(value = {"ADMIN", "TEACHER"}, description = "学员下拉")
     @GetMapping("/list")
     public Result listAll() {
         List<Student> students = studentService.listAll();
@@ -83,14 +87,6 @@ public class StudentController {
         }
         log.info("修改学员: id={}, name={}", student.getId(), student.getName());
         studentService.update(student);
-        return Result.success();
-    }
-    
-    @Operation(summary = "学员违纪处理")
-    @PutMapping("/violation/{id}/{score}")
-    public Result updateViolation(@PathVariable Integer id, @PathVariable Integer score) {
-        log.info("学员违纪处理: id={}, score={}", id, score);
-        studentService.updateViolation(id, score);
         return Result.success();
     }
 }

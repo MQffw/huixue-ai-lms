@@ -9,6 +9,8 @@
         select
         c.*,
         e.name masterName,
+        p.name programName,
+        r.code roomName,
         case
         when curdate() &lt; c.begin_date then '未开班'
         when curdate() &gt; c.end_date then '已结课'
@@ -16,6 +18,8 @@
         end as status
         from clazz c
         left join emp e on c.master_id = e.id
+        left join hxt_program p on p.id = c.program_id
+        left join hxt_room r on r.id = c.room_id
         <where>
             <if test="name != null and name != ''">
                 and c.name like concat('%', #{name}, '%')
@@ -36,6 +40,8 @@
         select count(*)
         from clazz c
         left join emp e on c.master_id = e.id
+        left join hxt_program p on p.id = c.program_id
+        left join hxt_room r on r.id = c.room_id
         <where>
             <if test="name != null and name != ''">
                 and c.name like concat('%', #{name}, '%')
@@ -64,17 +70,22 @@
 
     <!-- 新增班级 -->
     <insert id="insert" parameterType="com.huixuetong.pojo.Clazz">
-        insert into clazz (name, room, begin_date, end_date, master_id, subject, create_time, update_time)
-        values (#{name}, #{room}, #{beginDate}, #{endDate}, #{masterId}, #{subject}, now(), now())
+        insert into clazz (name, room, room_id, begin_date, end_date, master_id, subject, program_id, current_term_no, create_time, update_time)
+        values (#{name}, #{room}, #{roomId}, #{beginDate}, #{endDate}, #{masterId}, #{subject}, #{programId},
+                COALESCE(#{currentTermNo}, 1), now(), now())
     </insert>
 
     <!-- 根据ID查询 -->
     <select id="getById" resultType="com.huixuetong.pojo.Clazz">
         select
             c.*,
-            e.name masterName
+            e.name masterName,
+            p.name programName,
+            r.code roomName
         from clazz c
                  left join emp e on c.master_id = e.id
+                 left join hxt_program p on p.id = c.program_id
+                 left join hxt_room r on r.id = c.room_id
         where c.id = #{id}
     </select>
 
@@ -84,10 +95,13 @@
         <set>
             <if test="name != null and name != ''">name = #{name},</if>
             <if test="room != null and room != ''">room = #{room},</if>
+            <if test="roomId != null">room_id = #{roomId},</if>
             <if test="beginDate != null">begin_date = #{beginDate},</if>
             <if test="endDate != null">end_date = #{endDate},</if>
             <if test="masterId != null">master_id = #{masterId},</if>
             <if test="subject != null">subject = #{subject},</if>
+            <if test="programId != null">program_id = #{programId},</if>
+            <if test="currentTermNo != null">current_term_no = #{currentTermNo},</if>
             update_time = now()
         </set>
         where id = #{id}
@@ -97,9 +111,13 @@
     <select id="listAll" resultType="com.huixuetong.pojo.Clazz">
         select
             c.*,
-            e.name masterName
+            e.name masterName,
+            p.name programName,
+            r.code roomName
         from clazz c
                  left join emp e on c.master_id = e.id
+                 left join hxt_program p on p.id = c.program_id
+                 left join hxt_room r on r.id = c.room_id
         order by c.create_time desc
     </select>
 

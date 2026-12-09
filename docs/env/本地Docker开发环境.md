@@ -7,20 +7,35 @@
 
 ## 0. 日常启动流程（TL;DR）
 
-前提：**Docker Desktop 不设开机自启，容器 `restart: "no"`**，所有启动都靠手动触发。
-好处是不开机就吃掉 400MB 内存；代价是每次开工要按顺序做三件事，顺序错了会连不上库。
+前提：**Docker Desktop 开机自启，两个容器 `restart: unless-stopped`**（2026-11-21 起）。
+登录 Windows 后容器自动拉起，**不需要任何脚本或命令**。原 `scripts/dev-up.bat`、`dev-down.bat` 已删除（git 历史里可查回）。
 
-### 每天开工（约 30 秒）
+好处是开机即用；代价是 Docker Desktop 常驻约 400MB 内存，且容器比桌面晚 30~60 秒就绪。
+
+### 每天开工（零操作，等约 30 秒）
 
 | 步 | 做什么 | 怎么确认成功 |
 |---|---|---|
-| 1 | 双击 Docker Desktop，等托盘鲸鱼图标**不再转圈** | `docker info` 能返回内容 |
-| 2 | 双击 `scripts/dev-up.bat`（或手敲 `docker compose -f docker-compose.dev.yml up -d`） | 脚本打印 `[OK] MySQL healthy` |
-| 3 | IDEA 里 Run `HuixuetongApplication` | 日志出现 `Started HuixuetongApplication` |
-| 4 | `cd frontend && npm run dev` | 打开 http://localhost:5173 |
+| 1 | 什么都不用做，等 Docker Desktop 与容器就绪 | `docker ps` 里两个容器 `Up`，MySQL 显示 `(healthy)` |
+| 2 | IDEA 里 Run `HuixuetongApplication` | 日志出现 `Started HuixuetongApplication` |
+| 3 | `cd frontend && npm run dev` | 打开 http://localhost:5173 |
 
-`scripts/dev-up.bat` 做了三件事：等 Docker 引擎就绪（最多 120 秒，不用自己盯着）、`up -d`、等 MySQL 变成 healthy。
-重复双击是幂等的，不会重建数据。
+**为什么还是要等一下再起 IDEA**：容器由 Docker Desktop 拉起，桌面登录后鲸鱼图标转圈期间容器还没起，
+此时 IDEA 会直接报 `Communications link failure`（应用不会回退去连本机 MySQL80）。好消息是失败得很干脆，一眼就知道是容器没起。
+
+### 需要手动干预的三种情况
+
+| 场景 | 命令 |
+|---|---|
+| 容器被 `down` 删过，要重建 | `docker compose -f docker-compose.dev.yml up -d --wait` |
+| 只是暂停一下（保留容器，下次开机自动恢复） | `docker compose -f docker-compose.dev.yml stop` |
+| 库结构改坏 / 换了 `deploy/mysql-init/*.sql`，要清空重建 | `down -v` 再 `up -d --wait` |
+
+> ⚠️ 两个容易踩的坑：
+> `down` 会**删除容器**，删掉后开机不再自动恢复，必须手动 `up`；
+> `down -v` 还会**删除数据卷**，本地数据将按 `deploy/mysql-init/*.sql` 全量重建，**不可恢复**——执行前务必确认。
+> 只是"关一下"请用 `stop`，不要用 `down`。
+> `--wait` 会让命令阻塞到健康检查通过，等价于原 dev-up 脚本的等待逻辑（Compose v2+ 支持，本机为 v5.7.0）。
 
 **为什么必须等 Docker 就绪再起 IDEA**：自启逻辑已移除（见 3.1），容器没起时应用**不会**再去拉本机
 MySQL80 / redis-server，而是直接连接失败。所以顺序只有一个正确解：容器先起、IDEA 后跑。
@@ -37,17 +52,18 @@ MySQL80 / redis-server，而是直接连接失败。所以顺序只有一个正�
 | 后端 Spring Boot | IDEA 的 Stop 按钮 | 随手关，占 500MB 左右 |
 | MySQL / Redis 容器 | **不用关**，见下 | 可选 |
 
-容器留着最省事：下次开机 Docker Desktop 一启动、`dev-up.bat` 再跑一遍就是原来的数据（实测 `down` 后重启，26 张表 / 19 条学生数据完好）。
+容器留着最省事：下次开机 Docker Desktop 一启动，两个容器自动恢复，数据还是原来的（命名卷里，实测重启后 28 张业务表 / 学生数据完好）。
 
 | 场景 | 命令 | 数据 |
 |---|---|---|
-| 想彻底释放内存 | `scripts/dev-down.bat` | 保留（命名卷里） |
-| 库结构改坏了、要回到初始 dump | `scripts/dev-down.bat reset` | **清空重建** |
+| 只是暂停一下，下次开机自动恢复 | `docker compose -f docker-compose.dev.yml stop` | 保留（命名卷里） |
+| 想彻底释放内存，且不怕下次手动 `up` | `docker compose -f docker-compose.dev.yml down` | 保留（命名卷里） |
+| 库结构改坏了、要回到初始 dump | `docker compose -f docker-compose.dev.yml down -v` | **清空重建** |
 | 换了 `deploy/mysql-init/*.sql` | 同上 | **清空重建** |
-| 只是暂停一下 | `docker compose -f docker-compose.dev.yml stop` | 保留 |
 
-`dev-down.bat` 默认不带参数时只停不删；带 `reset` 会先弹确认再 `down -v`。
-`dev-down.bat` **管不到隧道和前后端进程**——它只管容器。
+`stop` 只停容器、保留容器本体，开机自动恢复；`down` 会删除容器，之后必须手动 `up`；
+`down -v` 还会一并删数据卷。这三者的差别在动手前一定要分清。
+这几条命令**管不到隧道和前后端进程**——它们只管容器。
 
 ### 起不来时的排查顺序
 
@@ -182,9 +198,9 @@ docker compose -f docker-compose.yml -f docker-compose.local.yml up -d
 |---|---|
 | `http://localhost:8088/` | HTTP 200，Vue 页面 |
 | `http://localhost:8088/health` | `{"status":"UP"}`（Nginx → app 反代通） |
-| `POST /api/login` | 200，MyBatis 正常查库 |
+| `GET /api/auth/captcha` | 200，返回 captchaId + 验证码图片（说明 MyBatis / Redis 正常） |
 | `huixuetong-app` 健康检查 | healthy |
-| 库初始化 | 26 张表，student 19 行 |
+| 库初始化 | 28 张业务表（另有 `schema_version` 与两张 `bak_*` 备份表） |
 
 **为什么不直接用 `docker compose build`**：Dockerfile 会在容器里 `mvn package`，要下 1GB+ 依赖，其中 spring-ai 1.0.0-M6 只能从 `repo.spring.io/milestone` 拉，国内网络实测 **23 分钟零进展**（缓存一直停在 1.25GB）。用 `docker-compose.local.yml` 复用本机 jar 可以完全绕过。
 交付到干净机器 / 内网机器时，去掉 `-f docker-compose.local.yml`，走标准多阶段构建；镜像加速已内置（见第 8 节）。
@@ -306,7 +322,7 @@ scripts\tunnel-down.bat     # 兜底关闭；没在跑时提示 "already closed"
 ```
 
 注意关隧道**不会**影响前端和后端——它只是个转发进程，`npm run dev` 和 IDEA 里的应用都不受牵连。
-反过来，`dev-down.bat` 也管不到隧道，两者要分别关。
+反过来，容器相关的 docker 命令也管不到隧道，两者要分别关。
 
 **注意**
 

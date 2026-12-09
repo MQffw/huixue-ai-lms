@@ -1,4 +1,5 @@
 <script setup>
+import { onHeaderDragend } from '@/utils/elTable'
 import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { listScheduleApi } from '@/api/schedule'
@@ -82,7 +83,7 @@ onMounted(async () => {
     </div>
 
     <div class="table-card">
-      <el-table v-loading="loading" :data="rows" border>
+      <el-table v-loading="loading" :data="rows" border @header-dragend="onHeaderDragend">
         <el-table-column prop="classDate" label="日期" width="120" align="center" />
         <el-table-column label="时间" width="140" align="center">
           <template #default="{ row }">{{ hhmm(row.startTime) }} - {{ hhmm(row.endTime) }}</template>

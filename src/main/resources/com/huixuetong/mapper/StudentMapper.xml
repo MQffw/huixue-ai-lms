@@ -9,19 +9,46 @@
         <id column="id" property="id" />
         <result column="name" property="name" />
         <result column="no" property="no" />
+        <result column="enroll_year" property="enrollYear" />
         <result column="gender" property="gender" />
         <result column="phone" property="phone" />
-        <result column="id_card" property="idCard" />
-        <result column="is_college" property="isCollege" />
-        <result column="address" property="address" />
-        <result column="degree" property="degree" />
-        <result column="graduation_date" property="graduationDate" />
         <result column="clazz_id" property="clazzId" />
-        <result column="violation_count" property="violationCount" />
-        <result column="violation_score" property="violationScore" />
+        <result column="password" property="password" />
+        <result column="must_change_password" property="mustChangePassword" />
+        <result column="status" property="status" />
+        <result column="login_fail_count" property="loginFailCount" />
+        <result column="locked_until" property="lockedUntil" />
         <result column="create_time" property="createTime" />
         <result column="update_time" property="updateTime" />
     </resultMap>
+
+    <!-- 按学号查询（登录用：账号 = 学号） -->
+    <select id="findByNo" resultMap="StudentResultMap">
+        SELECT s.*, c.name as clazzName
+        FROM student s
+        LEFT JOIN clazz c ON s.clazz_id = c.id
+        WHERE s.no = #{no}
+    </select>
+
+    <!-- 登录失败计数/锁定写入 -->
+    <update id="updateLoginState">
+        UPDATE student
+        SET login_fail_count = #{failCount},
+            locked_until = #{lockedUntil}
+        WHERE id = #{id}
+    </update>
+
+    <!-- 自行改密：清掉「必须改密」标记 -->
+    <update id="updatePassword">
+        UPDATE student SET password = #{newPassword}, must_change_password = 0, update_time = NOW() WHERE id = #{id}
+    </update>
+
+    <!-- 管理员重置为默认密码：置「必须改密」标记 -->
+    <update id="resetPassword">
+        UPDATE student SET password = #{newPassword}, must_change_password = 1, login_fail_count = 0,
+                            locked_until = NULL, update_time = NOW()
+        WHERE id = #{id}
+    </update>
 
     <!-- 分页条件查询 -->
     <select id="pageList" resultMap="StudentResultMap">
@@ -35,8 +62,8 @@
             <if test="clazzId != null">
                 AND s.clazz_id = #{clazzId}
             </if>
-            <if test="degree != null">
-                AND s.degree = #{degree}
+            <if test="enrollYear != null">
+                AND s.enroll_year = #{enrollYear}
             </if>
             <if test="beginDate != null">
                 AND s.create_time >= #{beginDate}
@@ -61,8 +88,8 @@
             <if test="clazzId != null">
                 AND s.clazz_id = #{clazzId}
             </if>
-            <if test="degree != null">
-                AND s.degree = #{degree}
+            <if test="enrollYear != null">
+                AND s.enroll_year = #{enrollYear}
             </if>
             <if test="beginDate != null">
                 AND s.create_time >= #{beginDate}
@@ -83,8 +110,9 @@
 
     <!-- 新增学员 -->
     <insert id="insert" parameterType="com.huixuetong.pojo.Student" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO student (name, no, gender, phone, id_card, is_college, address, degree, graduation_date, clazz_id, violation_count, violation_score, create_time, update_time)
-        VALUES (#{name}, #{no}, #{gender}, #{phone}, #{idCard}, #{isCollege}, #{address}, #{degree}, #{graduationDate}, #{clazzId}, #{violationCount}, #{violationScore}, #{createTime}, #{updateTime})
+        INSERT INTO student (name, no, gender, phone, clazz_id, enroll_year, password, must_change_password, create_time, update_time)
+        VALUES (#{name}, #{no}, #{gender}, #{phone}, #{clazzId}, IFNULL(#{enrollYear}, YEAR(NOW())), #{password},
+                IFNULL(#{mustChangePassword}, 1), #{createTime}, #{updateTime})
     </insert>
 
     <!-- 根据ID查询 -->
@@ -103,53 +131,12 @@
             <if test="no != null and no != ''">no = #{no},</if>
             <if test="gender != null">gender = #{gender},</if>
             <if test="phone != null">phone = #{phone},</if>
-            <if test="idCard != null">id_card = #{idCard},</if>
-            <if test="isCollege != null">is_college = #{isCollege},</if>
-            <if test="address != null">address = #{address},</if>
-            <if test="degree != null">degree = #{degree},</if>
-            <if test="graduationDate != null">graduation_date = #{graduationDate},</if>
             <if test="clazzId != null">clazz_id = #{clazzId},</if>
-            <if test="violationCount != null">violation_count = #{violationCount},</if>
-            <if test="violationScore != null">violation_score = #{violationScore},</if>
+            <if test="enrollYear != null">enroll_year = #{enrollYear},</if>
             update_time = #{updateTime}
         </set>
         WHERE id = #{id}
     </update>
-
-    <!-- 更新违纪分数 -->
-    <update id="updateViolation">
-        UPDATE student
-        SET violation_score = violation_score + #{score},
-            update_time = NOW()
-        WHERE id = #{id}
-    </update>
-
-    <!-- 新增违纪时联动更新学员表的 count 和 score -->
-    <update id="incrementViolation">
-        UPDATE student
-        SET violation_count = violation_count + 1,
-            violation_score = violation_score + #{score},
-            update_time = NOW()
-        WHERE id = #{id}
-    </update>
-
-    <!-- 统计学员学历分布 -->
-    <select id="countStudentDegreeData" resultType="map">
-        SELECT
-            CASE degree
-                WHEN 1 THEN '初中'
-                WHEN 2 THEN '高中'
-                WHEN 3 THEN '大专'
-                WHEN 4 THEN '本科'
-                WHEN 5 THEN '硕士'
-                WHEN 6 THEN '博士'
-                ELSE '其他'
-            END as pos,
-            COUNT(*) as num
-        FROM student
-        WHERE degree IS NOT NULL
-        GROUP BY degree
-    </select>
 
     <!-- 统计学员性别分布 -->
     <select id="countStudentGenderData" resultType="map">

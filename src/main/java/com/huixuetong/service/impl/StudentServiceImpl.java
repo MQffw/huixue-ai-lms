@@ -8,6 +8,8 @@ import com.huixuetong.pojo.PageResult;
 import com.huixuetong.service.StudentService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +25,12 @@ public class StudentServiceImpl implements StudentService {
 
     @Autowired
     private AiAnswerCache aiAnswerCache;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Value("${hxt.password.default:123456}")
+    private String defaultPassword;
     
     @Override
     public PageResult<Student> page(StudentQueryParam param) {
@@ -48,6 +56,19 @@ public class StudentServiceImpl implements StudentService {
     @Transactional(rollbackFor = Exception.class)
     public void add(Student student) {
         try {
+            // 学号即账号：未填则按「年份+1+5位序号」自动生成，填了则校验格式与身份码
+            if (student.getNo() == null || student.getNo().trim().isEmpty()) {
+                String prefix = com.huixuetong.utils.AccountNoUtils.prefixOf(com.huixuetong.utils.AccountNoUtils.TYPE_STUDENT);
+                int next = studentMapper.maxAccountSeq(prefix) + 1;
+                student.setNo(com.huixuetong.utils.AccountNoUtils.build(
+                        com.huixuetong.utils.AccountNoUtils.TYPE_STUDENT, next));
+            } else {
+                com.huixuetong.utils.AccountNoUtils.requireValid(
+                        student.getNo(), com.huixuetong.utils.AccountNoUtils.TYPE_STUDENT, "学号");
+            }
+            // 学号即账号，初始密码由系统代设，首次登录必须修改
+            student.setPassword(passwordEncoder.encode(defaultPassword));
+            student.setMustChangePassword(1);
             student.setCreateTime(LocalDateTime.now());
             student.setUpdateTime(LocalDateTime.now());
             studentMapper.insert(student);
@@ -74,19 +95,6 @@ public class StudentServiceImpl implements StudentService {
             aiAnswerCache.clear();
         } catch (Exception e) {
             log.error("修改学员失败: id={}", student.getId(), e);
-            throw e;
-        }
-    }
-    
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public void updateViolation(Integer id, Integer score) {
-        try {
-            studentMapper.updateViolation(id, score);
-            log.info("学员违纪处理成功: id={}, score={}", id, score);
-            aiAnswerCache.clear();
-        } catch (Exception e) {
-            log.error("学员违纪处理失败: id={}, score={}", id, score, e);
             throw e;
         }
     }

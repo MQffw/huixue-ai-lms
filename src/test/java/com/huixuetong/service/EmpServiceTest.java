@@ -6,7 +6,7 @@ import com.huixuetong.pojo.Emp;
 import com.huixuetong.pojo.EmpQueryParam;
 import com.huixuetong.pojo.PageResult;
 import com.huixuetong.service.impl.EmpServiceImpl;
-import com.huixuetong.utils.JwtUtils;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -15,7 +15,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
@@ -38,7 +37,7 @@ class EmpServiceTest {
     private EmpMapper empMapper;
 
     @Mock
-    private JwtUtils jwtUtils;
+    private PasswordEncoder passwordEncoder;
 
     @Mock
     private AiAnswerCache aiAnswerCache;
@@ -49,54 +48,15 @@ class EmpServiceTest {
     void setUp() {
         testEmp = new Emp();
         testEmp.setId(1);
-        testEmp.setUsername("zhangsan");
+        testEmp.setEmpNo("2026200001");
         testEmp.setPassword("123456");
         testEmp.setName("张三");
         testEmp.setGender(1);
         testEmp.setPhone("13800138000");
         testEmp.setJob(1);
-        testEmp.setSalary(8000);
-        testEmp.setDeptId(1);
-        testEmp.setEntryDate(LocalDate.of(2024, 1, 1));
+        testEmp.setRole("TEACHER");
         testEmp.setCreateTime(LocalDateTime.now());
         testEmp.setUpdateTime(LocalDateTime.now());
-    }
-
-    @Test
-    @DisplayName("登录 - 用户名密码正确")
-    void login_success() {
-        when(empMapper.findByUsername("zhangsan")).thenReturn(testEmp);
-        when(jwtUtils.generateToken(any())).thenReturn("mock-token");
-
-        var result = empService.login(testEmp);
-
-        assertNotNull(result);
-        assertEquals("zhangsan", result.getUsername());
-        verify(empMapper).findByUsername("zhangsan");
-    }
-
-    @Test
-    @DisplayName("登录 - 用户不存在")
-    void login_userNotFound() {
-        when(empMapper.findByUsername("zhangsan")).thenReturn(null);
-
-        var result = empService.login(testEmp);
-
-        assertNull(result);
-    }
-
-    @Test
-    @DisplayName("登录 - 密码错误")
-    void login_wrongPassword() {
-        when(empMapper.findByUsername("zhangsan")).thenReturn(testEmp);
-
-        Emp wrongPwdEmp = new Emp();
-        wrongPwdEmp.setUsername("zhangsan");
-        wrongPwdEmp.setPassword("wrong");
-
-        var result = empService.login(wrongPwdEmp);
-
-        assertNull(result);
     }
 
     @Test
@@ -120,6 +80,7 @@ class EmpServiceTest {
     @Test
     @DisplayName("新增员工")
     void save() {
+        when(passwordEncoder.encode(any())).thenReturn("$2a$10$mockedhash");
         when(empMapper.insert(any())).thenReturn(1);
 
         assertDoesNotThrow(() -> empService.save(testEmp));

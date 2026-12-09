@@ -7,12 +7,12 @@
 [![Java](https://img.shields.io/badge/Java-18-blue.svg)](https://www.oracle.com/java)
 [![Vue](https://img.shields.io/badge/Vue.js-3.x-4FC08D.svg)](https://vuejs.org)
 [![MySQL](https://img.shields.io/badge/MySQL-8.0-orange.svg)](https://www.mysql.com)
-[![Redis](https://img.shields.io/badge/Redis-5.x-red.svg)](https://redis.io)
+[![Redis](https://img.shields.io/badge/Redis-7.x-red.svg)](https://redis.io)
 [![License](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
 
 **基于 Spring Boot 3.5 + Vue 3 + Spring AI 的现代化培训管理系统 —— 以 AI Agent 为核心的智能教务中台**
 
-[API 文档](docs/api/API接口文档.md) · [问题反馈](https://github.com/MQffw/huixue-ai-lms/issues)
+[API 文档](docs/api/慧学通接口文档.md) · [问题反馈](https://github.com/MQffw/huixue-ai-lms/issues)
 
 </div>
 
@@ -22,11 +22,11 @@
 
 慧学通是一款面向培训机构的智能教学管理系统，集成了基于 Spring AI 的 AI Agent 智能助手，支持：
 
-- 自然语言查询/统计教务业务数据（部门、员工、班级、学员、考勤、成绩、缴费等）；
+- 自然语言查询/统计教务业务数据（员工、班级、学生、考勤、成绩、课表等）；
 - 知识库 RAG 检索（制度、流程、通知文档）；
 - 多模型动态接入与切换（模型注册表，新增模型零代码改动）；
 - 多轮对话上下文消歧（"那教研部有谁"这类隔轮指代）；
-- 工具未覆盖时走受控只读 SQL 兜底（四层沙箱防护）。
+- 工具未覆盖时走受控只读 SQL 兜底（四层沙箱 + 角色数据范围防护）。
 
 ---
 
@@ -34,20 +34,14 @@
 
 ### 核心业务
 
-| 模块 | 说明 |
+系统按最终功能结构收敛为四大模块、三角色（ADMIN / TEACHER / STUDENT）：
+
+| 模块 | 功能 |
 |------|------|
-| 部门管理 | 组织架构维护、部门增删改查 |
-| 员工管理 | 员工档案、工作经历、职位薪资 |
-| 班级管理 | 班级信息、班主任分配、学科管理 |
-| 学员管理 | 学员档案、班级分配、违纪记录 |
-| 课程管理 | 课程信息、学科分类、课时管理 |
-| 排课管理 | 班级课表、教师安排、教室分配 |
-| 成绩管理 | 考试成绩、排名统计、班级均分 |
-| 考勤管理 | 出勤记录、出勤率、异常预警 |
-| 缴费管理 | 缴费记录、欠费统计、班级缴费率 |
-| 就业管理 | 就业跟踪、薪资统计、就业率 |
-| 通知公告 | 通知/公告/制度文档管理 |
-| 操作日志 | 系统操作审计追踪 |
+| AI 智能体服务 | 智能问答（制度 RAG + 教务数据工具）、智能分析（学业预警 / 学情报告 / 评教分析） |
+| 教师 | 教学管理（课程 / 我的课表 / 考勤 / 请假审批 / 学业预警 / 评教分析 / 学情报告）、成绩管理（成绩录入 / 考试维护 / 成绩台账） |
+| 学生 | 学业查询（成绩 / 考勤 / 我的课表 / 请假申请 / 学业预警）、教学评价（课程评价 / 教师评价） |
+| 管理员 | 系统管理（账号 / 师生班级信息）、AI 配置（文档 / 模型接入配置 / 用量统计）、数据统计 |
 
 ### AI 智能助手
 
@@ -84,23 +78,33 @@
 - **数据脱敏** — 流式链路中实时脱敏手机号/身份证号；
 - **会话隔离** — 前端生成 sessionId，每个对话独立存储；
 - **异步持久化** — 对话记录异步写入 MySQL，不阻塞响应；
-- **AI 用量统计** — 24 小时 Token 趋势、模型占比、总览卡片。
+- **AI 用量统计** — 24 小时 Token 趋势、模型占比、总览卡片；
+- **全链路追踪** — `AiTrace` 记录一次对话的意图/耗时/工具调用，`TracedToolCallback` 记录每次工具调用，落 `hxt_ai_trace` 与 `hxt_tool_call_log`，`/ai-logs` 可查。
+
+#### 智能分析（已实现）
+
+- **学业预警** — 规则扫描（缺勤次数 / 出勤率 / 挂科数 / 平均分），定时 cron（每日 08:00）+ 手动触发，命中生成预警并给班主任/学生发站内信，教师可处理；
+- **学情分析报告** — 班级 / 课程 / 个人三类，AI 生成正文（失败降级为模板），支持导出 docx；
+- **评教分析** — 基于教学评价的维度均值、留言汇总与改进建议。
 
 #### 规划中 / 预留
 
 - 语义记忆（LLM 摘要、用户画像）：`hxt_user_ai_profile` 表已建、接口预留，功能未接线；
-- AI 全链路追踪（`hxt_ai_trace`）与工具调用日志（`hxt_tool_call_log`）：表已建，未启用；
 - 故障自动降级：目前仅客户端创建时降级，请求失败未做二次切换。
 
 ### 安全特性
 
-- **JWT Token 认证** — 无状态认证，过期前静默自动续期；
-- **接口权限控制** — 拦截器 + `@RequiresRole` 注解 + AOP；
+- **统一登录 `/auth/*`** — 图形验证码（Redis 一次性）+ 工号/学号同一入口自动识别；
+- **双 token** — access 2 小时（无状态 JWT）+ refresh 7 天（Redis 白名单，旋转一用一换）；
+- **登录失败锁定** — 30 分钟滑动窗口内连错 5 次锁 15 分钟（Redis + DB 双写，窗口/锁定时长可配，自动清零）；
+- **密码安全** — BCrypt 存储；管理员重置后首次登录强制改密；新增师生由系统代设默认密码并强制改密；
+- **接口权限控制** — 拦截器 + `@RequiresRole` 注解 + AOP，越权统一 HTTP 403；
+- **数据范围控制** — `ScopeHelper` 两条授权边（班主任带班 ∪ 任课班级×课程）；学生只能访问本人数据；AI 工具层同规则加固（学生禁用自由 SQL，教师禁触学生明细表）；
 - **操作日志** — AOP 自动记录到 `emp_log`（不存对话内容）；
 - **SQL 多层安全** — 白名单表、只允许 SELECT、DDL/DML 拦截、危险关键字拦截、子查询深度限制、SQL 长度限制；
 - **密钥加密** — 模型 API Key 使用 AES-GCM 加密存储，加密密钥来自环境变量 `MODEL_KEY_SECRET`（未配置时使用开发默认密钥并启动告警）；
-- **数据验证** — 前后端双重数据验证（JSR303）；
-- **限流防护** — 普通接口 100 次/秒，AI 接口 10 次/秒。
+- **数据验证** — 参数校验目前以 Controller / Service 内手写判断与 `IllegalArgumentException` 为主，DTO 基本未使用 JSR303 注解（前端另有表单校验）；
+- **限流防护** — 仅对 `/ai/**` 限流（Guava 单机令牌桶，默认 10 次/秒，超限 HTTP 429），其余业务接口不限流。
 
 ---
 
@@ -113,10 +117,11 @@
 | Java | 18 | 编程语言 |
 | Spring Boot | 3.5.13 | 应用框架 |
 | Spring AI | 1.0.0-M6 | AI 框架（Function Calling + 流式 + Tool） |
-| MyBatis | 3.5.19 | ORM 框架 |
+| MyBatis | 3.0.5 | ORM 框架（mybatis-spring-boot-starter） |
 | MySQL | 8.0 | 数据库 |
-| Redis | 5.x+ | 对话历史 + AI 回答缓存 |
-| JWT | 0.9.1 | 认证方案 |
+| Redis | 7.x（容器） | 对话历史 + AI 回答缓存 + 验证码/刷新令牌 |
+| JWT (jjwt) | 0.12.6 | 认证方案（双 token） |
+| spring-security-crypto | — | BCrypt 密码哈希（仅 crypto 模块） |
 
 ### 前端
 
@@ -140,7 +145,7 @@
 | mimo | mimo-v2.5-pro | 小米 |
 | longcat | LongCat-2.0 | 美团 |
 
-新增模型：登录后在 AI 页 → "⚙ AI 模型配置" 界面填写，或 `POST /ai/models`，保存即生效，无需重启。
+新增模型：登录后在侧栏 **AI 配置管理 → 模型接入配置** 填写，或 `POST /ai/models`，保存即生效，无需重启。
 
 ---
 
@@ -179,11 +184,12 @@ cp .env.example .env      # Windows: copy .env.example .env
 **方式 A：Docker（推荐）**
 
 ```bash
-scripts\dev-up.bat
+docker compose -f docker-compose.dev.yml up -d --wait
 ```
 
-脚本会等 Docker 引擎就绪 → 启动 `hxt-dev-mysql`(3307) / `hxt-dev-redis`(6379) → 等健康检查通过。
-首次启动用 `deploy/mysql-init/01-huixuetong.sql` 初始化 `huixuetong` 库（26 张表）。
+容器为 `restart: unless-stopped` 且 Docker Desktop 开机自启，所以**日常开机后无需执行任何命令**，
+仅首次创建或执行过 `down` 之后才需要上面这条（`--wait` 会阻塞到健康检查通过）。
+首次启动用 `deploy/mysql-init/01-huixuetong.sql` 初始化 `huixuetong` 库（实库 28 张业务表，另有 `schema_version` 与两张 `bak_*` 备份表）。
 IDEA 里直接 Run 即可，**不需要任何 `-D` 参数**（应用侧自动启停逻辑已于 2026-11 移除）。
 
 > **全新克隆需要注意**：该 dump 含真实业务数据，已被 `.gitignore` 排除，仓库里只有 `.gitkeep` 占位。
@@ -216,7 +222,7 @@ mvn spring-boot:run
 
 ### 5. 配置模型与密钥
 
-登录系统后，打开 **AI 助手页 → "⚙ AI 模型配置"**，编辑模型并填写真实 API Key（保存时自动 AES 加密），或直接编辑 `config/models.json`：
+登录系统后，打开侧栏 **AI 配置管理 → 模型接入配置**，编辑模型并填写真实 API Key（保存时自动 AES 加密），或直接编辑 `config/models.json`：
 
 ```json
 {
@@ -267,10 +273,14 @@ scripts\tunnel.bat                                                       # 可�
 
 ### 8. 测试账号
 
-| 用户名 | 密码 | 权限 |
+| 账号 | 密码 | 角色 |
 |--------|------|------|
-| songjiang | 123456 | 管理员 |
-| lujunyi | 123456 | 管理员 |
+| 2026300001 | 123456 | 管理员（施耐庵） |
+| 2026200002 | 123456 | 教师/班主任（卢俊义） |
+| 2026200005 | 123456 | 学工主管（扈三娘，请假二级审批） |
+| 2026100001 | 123456 | 学生（段誉，首次登录强制改密） |
+
+> 账号格式：`4 位年份 + 1 位身份码（1 学生 / 2 教师 / 3 管理员）+ 5 位顺序号`，见 `CLAUDE.md`。
 
 ---
 
@@ -288,25 +298,33 @@ huixue-ai-lms/
 │   │   │   ├── rag/                  # RAG 知识检索
 │   │   │   ├── prompt/               # Prompt 模板（7 个）
 │   │   │   ├── router/               # IntentRouter 规则意图路由
-│   │   │   └── cache/                # AI 回答缓存（上下文隔离）
+│   │   │   ├── cache/                # AI 回答缓存（上下文隔离）
+│   │   │   ├── schedule/             # 一键排课求解器（贪心+重启+均匀度优化）
+│   │   │   ├── trace/                # AI 全链路追踪（AiTrace + TracedToolCallback）
+│   │   │   ├── report/               # 学情报告生成
+│   │   │   └── warning/              # 学业预警规则扫描
 │   │   ├── config/model/             # 模型注册表 + 密钥加密
-│   │   ├── controller/               # 控制器（含 AiModelController）
-│   │   ├── security/sql/             # SQL 四层沙箱
+│   │   ├── controller/               # 27 个控制器（认证/业务/排课/预警/报告等）
+│   │   ├── security/                 # @RequiresRole + ScopeHelper 数据范围 + SQL 四层沙箱
+│   │   ├── interceptor/              # TokenInterceptor / RateLimitInterceptor
 │   │   └── aop/                      # 操作日志切面
 │   ├── main/resources/
 │   │   ├── prompts/                  # 按意图拆分的 Prompt 模板
-│   │   ├── db/schema-extend.sql       # AI 模块扩展表
+│   │   ├── db/migration/             # V2–V15 版本化迁移脚本（建表/字段/编号规则演进；未接入 Flyway，靠 schema_version 手工记账）
 │   │   ├── models.json.example       # 模型注册表模板
 │   │   └── application.yml           # 配置文件
 │   └── test/java/                    # 单元测试
 ├── frontend/                         # Vue 3 前端源码
 ├── deploy/                           # 部署资产：nginx 反代、mysql-init、Maven 镜像、MySQL8 模板
-├── scripts/                          # dev-up / dev-down / tunnel / tunnel-down 四个批处理
+├── scripts/                          # tunnel / tunnel-down 两个批处理（容器启停改用 docker 命令）
 ├── docs/                             # 工程文档，索引见 docs/README.md
-│   ├── api/                          # API 接口文档 + Apifox 自动化测试接入
+│   ├── api/                          # 接口文档（现行 v2.0 + 分角色）+ Apifox 自动化测试接入 + swagger 快照
+│   ├── design/                       # 系统架构、数据库设计、权限与安全设计
+│   ├── test/                         # 单元测试、接口自动化测试、性能压测方案
 │   ├── env/                          # Docker 开发环境、MySQL 8 安装与切换
-│   ├── analysis/                     # 系统实测痛难点与完善方案
-│   └── ai/                           # AI 目标形态与动工顺序（archive/ 为历史稿）
+│   ├── analysis/                     # 系统现状与改进路线、排课与培养方案实施方案
+│   ├── ai/                           # AI 目标形态与动工顺序（archive/ 为历史稿）
+│   └── sql/                          # 演示数据脚本
 ├── docker-compose.{yml,dev,debug,host,local}.yml
 ├── Dockerfile / Dockerfile.runtime / Dockerfile.web
 ├── config/models.json                # 模型注册表（运行时生成，gitignore）
@@ -327,8 +345,13 @@ huixue-ai-lms/
 | `hxt_token_usage` | Token 统计 | 使用中 |
 | `hxt_ai_chat_record` | 对话记录 | 使用中 |
 | `hxt_user_ai_profile` | 用户画像 | 预留（功能未接线） |
-| `hxt_ai_trace` | AI 全链路追踪 | 预留 |
-| `hxt_tool_call_log` | 工具调用日志 | 预留 |
+| `hxt_ai_trace` | AI 全链路追踪（一次对话一行） | 使用中（`AiTrace` 已接入 `/ai/chat*`，`/ai-logs` 可查） |
+| `hxt_tool_call_log` | 工具调用日志 | 使用中（`TracedToolCallback` 包装工具后落表） |
+| `hxt_leave` / `hxt_leave_approval` | 请假 + 两级审批流水 | 使用中 |
+| `hxt_evaluation` | 教学评价（单表五维打分） | 使用中 |
+| `hxt_warning_rule` / `hxt_warning` | 学业预警规则与记录 | 使用中 |
+| `hxt_message` | 站内信 | 使用中 |
+| `hxt_report` | 学情分析报告 | 使用中 |
 
 ---
 
@@ -358,7 +381,7 @@ token: eyJhbGciOiJIUzI1NiJ9...
 
 ```json
 {
-  "message": "各学历学生人数统计",
+  "message": "各班级学生人数统计",
   "modelType": "longcat",
   "sessionId": "550e8400-e29b-41d4-a716-446655440000",
   "history": []
@@ -375,22 +398,37 @@ token: eyJhbGciOiJIUzI1NiJ9...
 
 ### 业务接口
 
-| 模块 | 路径 |
-|------|------|
-| 部门 | `/depts` |
-| 员工 | `/emps` |
-| 班级 | `/clazzs` |
-| 学员 | `/students` |
-| 课程 | `/courses` |
-| 考勤 | `/attendances` |
-| 成绩 | `/scores` |
-| 缴费 | `/payments` |
-| 就业 | `/employments` |
-| 通知 | `/notices` |
-| 违纪 | `/violations` |
-| 日志 | `/logs` |
+| 模块 | 路径 | 权限 |
+|------|------|------|
+| 认证 | `/auth/*`（验证码/登录/刷新/登出/改密/强制改密/重置） | 公开 + 仅登录 + 重置为 ADMIN |
+| 员工 | `/emps` | ADMIN |
+| 班级 | `/clazzs` | ADMIN（`/clazzs/list` 放行教师） |
+| 学生 | `/students` | ADMIN（`/students/list` 放行教师） |
+| 课程 | `/courses` | ADMIN / TEACHER |
+| 考勤 | `/attendance` | TEACHER |
+| 成绩 | `/scores`（录入/台账/统计） | TEACHER |
+| 考试 | `/exams` | TEACHER |
+| 课表 | `/schedules` | TEACHER |
+| 一键排课 | `/schedules/auto-plan/*` | ADMIN |
+| 请假审批 | `/leaves` | TEACHER |
+| 学生门户 | `/me/*`（成绩/考勤/课表/请假/评价/预警/培养方案） | STUDENT |
+| 评教分析 | `/evaluations/analysis` | ADMIN / TEACHER |
+| 学业预警 | `/warnings` | ADMIN / TEACHER |
+| 站内信 | `/messages` | 仅登录 |
+| 学情报告 | `/reports`（AI 生成 + docx 导出） | TEACHER |
+| 培养方案 | `/programs` | ADMIN / TEACHER |
+| 教室 | `/rooms` | 读：仅登录；写：ADMIN |
+| 学期 | `/terms` | 仅登录 |
+| 公告 | `/notices` | ADMIN |
+| 报表统计 / 操作日志 | `/report/*` | ADMIN |
+| 数据看板 | `/stats/*` | ADMIN |
+| AI 对话 | `/ai/chat`、`/ai/chat/sync`、`/ai/history` | 仅登录 |
+| 模型注册表 | `/ai/models` | ADMIN（`/available` 仅登录） |
+| AI 统计 / 调用日志 | `/ai-stats`、`/ai-logs` | ADMIN |
+| 知识库 | `/knowledge` | ADMIN |
 
-详细请求/响应格式见 [API接口文档.md](docs/api/API接口文档.md)。
+详细请求参数与响应格式见 [慧学通接口文档.md](docs/api/慧学通接口文档.md)（v2.0，27 个 Controller / 149 个接口），
+按角色查阅见 [分角色接口文档.md](docs/api/分角色接口文档.md)。
 
 ---
 

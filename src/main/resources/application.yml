@@ -43,31 +43,59 @@ spring:
 # MyBatis 相关配置
 mybatis:
   configuration:
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
     map-underscore-to-camel-case: true #驼峰命名映射开关
   mapper-locations: classpath:com/huixuetong/mapper/*.xml
 
 #日志级别：全局 INFO
-#SQL 打印不在这里控制，由上方 mybatis.configuration.log-impl 的 StdOutImpl 负责，不受本级别影响
+#SQL 走 Slf4jImpl，由下面 com.huixuetong.mapper 的级别控制：
+#  debug = 打印 SQL 与结果集（开发排查用）；生产改成 info 即彻底不打印，避免密码等敏感列进日志
 logging:
   level:
     root: info
+    com.huixuetong.mapper: ${SQL_LOG_LEVEL:debug}
 
 # AI 智能助手配置（自定义多模型配置，供 Agent 工厂使用）
 ai:
   models-file: config/models.json   # 模型注册表文件（外部配置，支持热更新，密钥由用户输入，保存时自动加密）
   key-secret: ${MODEL_KEY_SECRET:}   # API Key 加密密钥（生产必填，未配置时降级为开发默认）
 
-# JWT配置
+# JWT配置（双 token）
 jwt:
   secret: ${JWT_SECRET:ZXhhbXBsZS1zZWNyZXQta2V5LWZvci1kZXZlbG9wbWVudC1vbmx5LTIwMjY=}  # 开发用默认值，生产必须通过环境变量覆盖
-  expiration: 43200000  # 12小时（毫秒）
-  renewal-threshold: 1800000  # 30分钟（毫秒）
+  access-expiration: 7200000      # access token 2 小时（毫秒），无状态不落库
+  refresh-expiration: 604800000   # refresh token 7 天（毫秒），jti 白名单存 Redis
 
-# 限流配置
+# 业务默认值
+hxt:
+  password:
+    default: "123456"   # 新增账号/学生初始密码（PasswordMigrator 使用）
+  auth:
+    # 登录失败防护：fail-window-minutes 内累计失败 max-fail 次即锁定 lock-minutes 分钟
+    # fail-window-minutes 为滑动窗口，窗口内无新失败则失败计数自动清零（无需人工重置）
+    max-fail: ${AUTH_MAX_FAIL:5}
+    lock-minutes: ${AUTH_LOCK_MINUTES:15}
+    fail-window-minutes: ${AUTH_FAIL_WINDOW_MINUTES:30}
+  ai:
+    history:
+      # Redis 会话历史的「存储窗口」：上限条数与过期时间（供前端历史回显）
+      max-messages: ${AI_HISTORY_MAX_MESSAGES:40}
+      ttl-hours: ${AI_HISTORY_TTL_HOURS:24}
+    context:
+      # 发给模型的「上下文窗口」：最近 N 轮对话用于指代消歧（存储窗口 > 模型窗口是有意设计）
+      recent-rounds: ${AI_CONTEXT_RECENT_ROUNDS:2}
+  cors:
+    # 允许的前端来源（支持 * 通配端口与网段）。开发期放行本机与内网，
+    # 生产请改成真实域名，例如 https://jw.example.edu.cn
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:*,http://127.0.0.1:*,http://192.168.*:*,http://10.*:*,http://172.*:*}
+
+# 限流配置（基于 Guava RateLimiter，单机令牌桶，多节点需乘以节点数）
+# 仅对下面 ai-paths 命中的接口限流，其余业务接口一律不限流
 rate-limiter:
-  normal: 100.0  # 普通接口每秒请求数
-  ai: 10.0       # AI接口每秒请求数
+  enabled: ${RATE_LIMITER_ENABLED:true}                        # 限流总开关
+  ai: ${RATE_LIMITER_AI_RATE:10.0}                             # AI接口每秒请求数
+  ai-paths:                                                    # 需要限流的路径（Ant 风格，不含 /ai-logs 等普通CRUD）
+    - /ai/**
 
 # 服务器配置
 server:
@@ -119,5 +147,5 @@ springdoc:
       paths-to-match: /scores/**,/attendance/**,/violations/**,/employments/**,/payments/**
       packages-to-scan: com.huixuetong.controller
     - group: '系统服务'
-      paths-to-match: /notices/**,/ai-stats/**,/login
+      paths-to-match: /notices/**,/ai-stats/**,/auth/**
       packages-to-scan: com.huixuetong.controller

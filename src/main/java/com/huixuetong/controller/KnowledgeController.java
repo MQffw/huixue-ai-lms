@@ -1,5 +1,7 @@
 package com.huixuetong.controller;
 
+import com.huixuetong.security.annotation.RequiresRole;
+
 import com.huixuetong.ai.rag.KnowledgeBaseService;
 import com.huixuetong.pojo.KnowledgeChunk;
 import com.huixuetong.pojo.KnowledgeDoc;
@@ -23,6 +25,7 @@ import java.util.Map;
 @RequestMapping("/knowledge")
 @RestController
 @Tag(name = "知识库管理", description = "知识库文档上传、检索与管理接口")
+@RequiresRole(value = {"ADMIN"}, description = "文档管理")
 public class KnowledgeController {
 
     @Autowired

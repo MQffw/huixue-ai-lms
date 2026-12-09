@@ -71,6 +71,10 @@ public class AiOrchestratorService {
     @Autowired private NoticeTools noticeTools;
     @Autowired private SqlQueryTools sqlQueryTools;
 
+    /** 发给模型的上下文窗口：最近 N 轮对话（application.yml hxt.ai.context.recent-rounds） */
+    @org.springframework.beans.factory.annotation.Value("${hxt.ai.context.recent-rounds:2}")
+    private int recentRounds;
+
     /** 知识库无命中时的固定拒答话术（避免模型编造） */
     private static final String KB_MISS_MESSAGE =
         "知识库暂未收录该问题，建议咨询教务处或相关负责老师。";
@@ -120,7 +124,9 @@ public class AiOrchestratorService {
         List<Map<String, String>> history = resolveHistory(userId, effectiveSessionId);
         String summary = null;
         try {
-            summary = semanticChatMemory.getSummary(effectiveSessionId);
+            // 会话摘要 key 必须带 userId，避免不同账号共用同一 sessionId 时上下文串扰
+            String memoryKey = userId + ":" + effectiveSessionId;
+            summary = semanticChatMemory.getSummary(memoryKey);
         } catch (Exception e) {
             // Redis 不可用时降级为"无记忆"，不能让整个问答挂掉
             log.warn("读取会话摘要失败（Redis 不可用？），按无摘要继续: {}", e.getMessage());
@@ -351,7 +357,7 @@ public class AiOrchestratorService {
      */
     private Object[] resolveTools(Intent intent) {
         return switch (intent) {
-            case DATA_STATS -> new Object[]{ studentTools, employeeTools, sqlQueryTools };
+            case DATA_STATS -> new Object[]{ studentTools, employeeTools, clazzTools, affairsTools, sqlQueryTools };
             case DATA_QUERY -> new Object[]{ studentTools, employeeTools, clazzTools, courseTools, affairsTools, sqlQueryTools };
             case KNOWLEDGE_RAG -> new Object[]{}; // RAG 上下文已注入 system prompt，无需工具，可走 token 级流式
             case TEXT_GEN -> new Object[]{};
@@ -420,14 +426,16 @@ public class AiOrchestratorService {
         return prefix + Integer.toHexString(ctx.toString().hashCode()) + ":" + message.trim().toLowerCase();
     }
     /**
-     * 构造用户消息：只附带最近 2 轮历史用于消歧，全量历史通过 SummaryMemory 注入
+     * 构造用户消息：只附带最近 N 轮历史用于消歧（hxt.ai.context.recent-rounds，默认 2），
+     * 全量历史通过 Redis 存储窗口（hxt.ai.history.*）供前端回显，不整体进模型
      */
     private String buildUserMessage(String currentQuestion, List<Map<String, String>> history) {
         if (history == null || history.size() <= 1) return currentQuestion;
 
-        // 只取最近 2 轮作为上下文（避免长历史导致模型重复回答旧问题）
+        // 只取最近 recent-rounds 轮作为上下文（避免长历史导致模型重复回答旧问题）
+        int windowMessages = Math.max(2, recentRounds * 2);
         StringBuilder sb = new StringBuilder();
-        int fromIndex = Math.max(0, history.size() - 4);
+        int fromIndex = Math.max(0, history.size() - windowMessages);
         for (int i = fromIndex; i < history.size(); i++) {
             var msg = history.get(i);
             String role = String.valueOf(msg.get("role"));

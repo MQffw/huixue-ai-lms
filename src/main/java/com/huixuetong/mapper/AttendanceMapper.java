@@ -81,6 +81,9 @@ public interface AttendanceMapper {
         LEFT JOIN clazz c ON a.clazz_id = c.id
         <where>
             <if test="clazzId != null"> AND a.clazz_id = #{clazzId} </if>
+            <if test="clazzIds != null"> AND a.clazz_id IN
+                <foreach collection="clazzIds" item="cid" open="(" separator="," close=")">#{cid}</foreach>
+            </if>
             <if test="status != null"> AND a.status = #{status} </if>
             <if test="studentName != null and studentName != ''"> AND s.name LIKE CONCAT('%', #{studentName}, '%') </if>
             <if test="startDate != null"> AND a.attend_date &gt;= #{startDate} </if>
@@ -91,6 +94,7 @@ public interface AttendanceMapper {
         </script>
         """)
     List<Attendance> findPage(@Param("clazzId") Integer clazzId,
+                              @Param("clazzIds") List<Integer> clazzIds,
                               @Param("status") Integer status,
                               @Param("studentName") String studentName,
                               @Param("startDate") LocalDate startDate,
@@ -106,6 +110,9 @@ public interface AttendanceMapper {
         LEFT JOIN student s ON a.student_id = s.id
         <where>
             <if test="clazzId != null"> AND a.clazz_id = #{clazzId} </if>
+            <if test="clazzIds != null"> AND a.clazz_id IN
+                <foreach collection="clazzIds" item="cid" open="(" separator="," close=")">#{cid}</foreach>
+            </if>
             <if test="status != null"> AND a.status = #{status} </if>
             <if test="studentName != null and studentName != ''"> AND s.name LIKE CONCAT('%', #{studentName}, '%') </if>
             <if test="startDate != null"> AND a.attend_date &gt;= #{startDate} </if>
@@ -114,6 +121,7 @@ public interface AttendanceMapper {
         </script>
         """)
     long countByCondition(@Param("clazzId") Integer clazzId,
+                          @Param("clazzIds") List<Integer> clazzIds,
                           @Param("status") Integer status,
                           @Param("studentName") String studentName,
                           @Param("startDate") LocalDate startDate,

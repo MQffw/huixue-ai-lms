@@ -1,8 +1,8 @@
 import request from '@/utils/request'
 
 //分页条件查询
-export const queryPageApi = (clazzId, degree, name, page, pageSize) => 
-  request.get(`/students?clazzId=${clazzId}&degree=${degree}&name=${name}&page=${page}&pageSize=${pageSize}`)
+export const queryPageApi = (clazzId, name, page, pageSize) =>
+  request.get(`/students?clazzId=${clazzId ?? ''}&name=${encodeURIComponent(name || '')}&page=${page}&pageSize=${pageSize}`)
 
 //新增学生
 export const addApi = (stu) => request.post('/students', stu)
@@ -15,9 +15,6 @@ export const updateApi = (stu) => request.put(`/students`, stu)
 
 //删除学生
 export const deleteApi = (ids) => request.delete(`/students/${ids}`)
-
-//违纪处理
-export const handleViolationApi = (id, score) => request.put(`/students/violation/${id}/${score}`)
 
 //查询全部学生
 export const queryAllApi = () => request.get('/students/list')

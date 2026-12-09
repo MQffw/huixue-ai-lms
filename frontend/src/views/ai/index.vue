@@ -1,7 +1,8 @@
 <script setup>
-import { ref, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, nextTick, onMounted, onUnmounted, computed } from 'vue'
 import { User, ChatDotRound, Promotion, Plus } from '@element-plus/icons-vue'
-import ModelManageDialog from './ModelManageDialog.vue'
+import AiMessageBody from '@/components/AiMessageBody.vue'
+import { getLoginUser } from '@/utils/auth'
 
 const messages = ref([])
 const inputMessage = ref('')
@@ -9,16 +10,6 @@ const loading = ref(false)
 let abortController = null
 const messagesContainer = ref(null)
 const selectedModel = ref('')
-const modelManageVisible = ref(false)
-const lastModel = ref('')
-const onModelSelect = (v) => {
-  if (v === '__manage__') {
-    selectedModel.value = lastModel.value
-    modelManageVisible.value = true
-  } else {
-    lastModel.value = v
-  }
-}
 
 const scrollProgress = ref(0)
 let targetProgress = 0
@@ -58,57 +49,79 @@ const animate = () => {
   rafId = requestAnimationFrame(animate)
 }
 
-// 从 localStorage 恢复 sessionId，切换页面不丢失
-const STORAGE_KEY = 'ai_session_id'
+// 从 localStorage 恢复 sessionId，切换页面不丢失；
+// 关键：sessionId 按用户隔离（key 带 userId），不同账号进入是全新对话，绝不共享/污染上下文
+const getSessionStorageKey = () => {
+  const loginUser = getLoginUser() || {}
+  const uid = loginUser.id || loginUser.username || 'anonymous'
+  return 'ai_session_id_' + uid
+}
 const getOrCreateSessionId = () => {
-  const saved = localStorage.getItem(STORAGE_KEY)
+  const key = getSessionStorageKey()
+  const saved = localStorage.getItem(key)
   if (saved) return saved
   const id = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2) + Date.now().toString(36)
-  localStorage.setItem(STORAGE_KEY, id)
+  localStorage.setItem(key, id)
   return id
 }
 const sessionId = ref(getOrCreateSessionId())
 
-// 模型列表：优先从后端注册表动态加载，失败时回退到默认列表
-const modelOptions = ref([
-  { value: 'deepseek', label: 'DeepSeek' },
-  { value: 'mimo', label: 'Mimo' }
-])
+// 模型列表：从「可用模型」接口读取（管理员配置的启用模型，教师/学生同样可读）
+const modelOptions = ref([])
 
 const loadModels = async () => {
   try {
-    const loginUser = JSON.parse(localStorage.getItem('loginUser'))
-    const res = await fetch('/api/ai/models', {
+    const loginUser = getLoginUser() || {}
+    const res = await fetch('/api/ai/models/available', {
       headers: { 'token': loginUser?.token || '' }
     })
     const data = await res.json()
     if (data && data.code === 1 && Array.isArray(data.data) && data.data.length > 0) {
-      const list = data.data
-        .filter(m => m.enabled !== false)
-        .map(m => ({ value: m.type, label: m.name || m.type }))
-      if (list.length > 0) {
-        modelOptions.value = list
-        if (!list.some(m => m.value === selectedModel.value)) {
-          selectedModel.value = list[0].value
-        }
+      modelOptions.value = data.data.map(m => ({ value: m.type, label: m.name || m.type }))
+      if (!modelOptions.value.some(m => m.value === selectedModel.value)) {
+        selectedModel.value = modelOptions.value[0].value
       }
     }
   } catch (e) {
-    console.warn('模型列表加载失败，使用默认列表', e)
+    console.warn('可用模型加载失败', e)
   }
 }
 
 onMounted(loadModels)
 
-// 快捷问题列表
-const quickQuestions = [
-  { icon: '🏢', text: '有多少个部门？' },
-  { icon: '👥', text: '目前有多少员工？' },
-  { icon: '📊', text: '学生男女比例如何？' },
-  { icon: '📚', text: '查询所有班级信息' },
-  { icon: '🎓', text: '各学历学生人数统计' },
-  { icon: '🔍', text: '有没有宋江这个人？' }
-]
+// 快捷问题列表：按登录角色推荐「该角色能实际调用工具」的高频问题
+const loginUserInfo = getLoginUser() || {}
+const currentRole = loginUserInfo.role || ''
+const quickQuestionMap = {
+  // 管理员：全量统计/查询
+  ADMIN: [
+    { icon: '👥', text: '目前有多少教师？' },
+    { icon: '🧑‍💼', text: '各职称教师分布' },
+    { icon: '🏫', text: '有哪些班级？' },
+    { icon: '📚', text: '有哪些课程？' },
+    { icon: '📊', text: '各班级学生人数' },
+    { icon: '📈', text: '学生男女比例' }
+  ],
+  // 教师：自己负责班级的数据
+  TEACHER: [
+    { icon: '🏆', text: '我班成绩排名' },
+    { icon: '📊', text: '我班平均分' },
+    { icon: '✅', text: '我班出勤率' },
+    { icon: '📅', text: '今天有哪些课' },
+    { icon: '⚠️', text: '今天考勤异常学生' },
+    { icon: '👨‍🎓', text: '我班有哪些学生' }
+  ],
+  // 学生：本人数据
+  STUDENT: [
+    { icon: '📊', text: '我的成绩' },
+    { icon: '🎯', text: '我的平均分' },
+    { icon: '✅', text: '我的出勤' },
+    { icon: '📅', text: '我的课表' },
+    { icon: '📚', text: '有哪些课程？' },
+    { icon: '📖', text: '请假流程是什么？' }
+  ]
+}
+const quickQuestions = computed(() => quickQuestionMap[currentRole] || quickQuestionMap.STUDENT)
 
 // 页面加载时从后端恢复历史对话
 onMounted(async () => {
@@ -117,7 +130,7 @@ onMounted(async () => {
   window.addEventListener('mousemove', handleAvatarMove)
   rafId = requestAnimationFrame(animate)
   try {
-    const loginUser = JSON.parse(localStorage.getItem('loginUser'))
+    const loginUser = getLoginUser() || {}
     const resp = await fetch(`/api/ai/history?sessionId=${sessionId.value}`, {
       headers: { 'token': loginUser?.token || '' }
     })
@@ -143,10 +156,10 @@ const clearChat = async () => {
   messages.value = []
   const id = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2) + Date.now().toString(36)
   sessionId.value = id
-  localStorage.setItem(STORAGE_KEY, id)
+  localStorage.setItem(getSessionStorageKey(), id)
   // 清除后端缓存
   try {
-    const loginUser = JSON.parse(localStorage.getItem('loginUser') || '{}')
+    const loginUser = getLoginUser() || {}
     await fetch('/api/ai/cache/clear', { method: 'POST', headers: { 'token': loginUser?.token || '' } })
   } catch (e) { /* 静默 */ }
 }
@@ -174,7 +187,7 @@ const sendMessage = async () => {
       content: m.content
     }))
 
-    const loginUser = JSON.parse(localStorage.getItem('loginUser'))
+    const loginUser = getLoginUser() || {}
     const response = await fetch('/api/ai/chat', {
       method: 'POST',
       headers: {
@@ -365,7 +378,8 @@ const scrollToBottom = () => {
           <el-icon v-else><ChatDotRound /></el-icon>
         </div>
         <div class="message-content">
-          {{ msg.content }}
+          <AiMessageBody v-if="msg.role === 'assistant'" :content="msg.content" />
+          <template v-else>{{ msg.content }}</template>
           <div v-if="msg.role === 'assistant' && msg.citations && msg.citations.length" class="message-cites">
             <span class="cites-label">来源</span>
             <el-tag v-for="(c, i) in msg.citations" :key="i" size="small" effect="plain" class="cite-tag">
@@ -401,11 +415,10 @@ const scrollToBottom = () => {
     <!-- 输入区域 -->
     <div class="chat-input">
       <el-button :icon="Plus" circle @click="clearChat" :disabled="loading" title="开启新对话" class="new-chat-btn" />
-      <el-select v-model="selectedModel" class="model-select" :disabled="loading" @change="onModelSelect">
+      <!-- 只能选择管理员配置好的模型，页面内不提供任何配置入口 -->
+      <el-select v-model="selectedModel" class="model-select" :disabled="loading" placeholder="选择模型">
         <el-option v-for="m in modelOptions" :key="m.value" :label="m.label" :value="m.value" />
-        <el-option label="⚙ AI 模型配置" value="__manage__" />
       </el-select>
-      <ModelManageDialog v-model="modelManageVisible" @changed="loadModels" />
       <el-input v-model="inputMessage"
                 :placeholder="loading ? 'AI 正在思考中，请稍候...' : '输入你的问题，按回车发送...'"
                 @keydown.enter="sendMessage"
@@ -605,6 +618,9 @@ const scrollToBottom = () => {
   color: #333;
   border-top-left-radius: 4px;
   border: 1px solid rgba(0, 0, 0, 0.06);
+  /* 助手消息走 Markdown 渲染，空白由标签控制，不能再用 pre-wrap */
+  white-space: normal;
+  max-width: 80%;
 }
 
 /* 知识库引用来源 */

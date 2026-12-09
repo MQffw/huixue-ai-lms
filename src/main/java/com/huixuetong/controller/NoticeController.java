@@ -1,5 +1,7 @@
 package com.huixuetong.controller;
 
+import com.huixuetong.security.annotation.RequiresRole;
+
 import com.huixuetong.ai.cache.AiAnswerCache;
 import com.huixuetong.mapper.NoticeMapper;
 import com.huixuetong.pojo.*;
@@ -17,6 +19,7 @@ import java.util.*;
 @RequestMapping("/notices")
 @RestController
 @Tag(name = "公告管理", description = "公告的增删改查接口")
+@RequiresRole(value = {"ADMIN"}, description = "公告与制度发布")
 public class NoticeController {
 
     @Autowired private NoticeMapper noticeMapper;

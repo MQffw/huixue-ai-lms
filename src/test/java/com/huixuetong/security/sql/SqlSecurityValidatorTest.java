@@ -28,9 +28,9 @@ class SqlSecurityValidatorTest {
     }
 
     @Test
-    @DisplayName("测试合法SELECT查询 - dept表")
-    void testValidSelectFromDept() {
-        String sql = "SELECT name FROM dept WHERE id = 1";
+    @DisplayName("测试合法SELECT查询 - exam表")
+    void testValidSelectFromExam() {
+        String sql = "SELECT name FROM exam WHERE id = 1";
         assertDoesNotThrow(() -> validator.validate(sql));
     }
 
@@ -51,7 +51,7 @@ class SqlSecurityValidatorTest {
     @Test
     @DisplayName("测试合法JOIN查询")
     void testValidJoinQuery() {
-        String sql = "SELECT e.name, d.name as dept_name FROM emp e JOIN dept d ON e.dept_id = d.id";
+        String sql = "SELECT s.name, c.name as clazz_name FROM student s JOIN clazz c ON s.clazz_id = c.id";
         assertDoesNotThrow(() -> validator.validate(sql));
     }
 
@@ -98,7 +98,7 @@ class SqlSecurityValidatorTest {
     // 已在 validate() 中按语句粒度单独调 validateSingle()，后续切到更安全的 SQL 解析器时补上。
     @ParameterizedTest
     @ValueSource(strings = {
-            "SELECT * FROM emp UNION SELECT * FROM dept",
+            "SELECT * FROM emp UNION SELECT * FROM clazz",
             "SELECT * FROM emp; DROP TABLE emp",
             "SELECT * FROM emp WHERE id = 1 UNION SELECT 1,2,3",
             "SELECT LOAD_FILE('/etc/passwd')",
@@ -160,7 +160,7 @@ class SqlSecurityValidatorTest {
         assertTrue(validator.getAllowedTables().size() >= 4,
                 "白名单至少包含 4 张基础表，实际: " + validator.getAllowedTables().size());
         assertTrue(validator.getAllowedTables().contains("emp"));
-        assertTrue(validator.getAllowedTables().contains("dept"));
+        assertTrue(validator.getAllowedTables().contains("exam"));
         assertTrue(validator.getAllowedTables().contains("student"));
         assertTrue(validator.getAllowedTables().contains("clazz"));
     }
@@ -169,7 +169,7 @@ class SqlSecurityValidatorTest {
     @DisplayName("测试复杂合法查询")
     void testComplexValidQuery() {
         String sql = "SELECT e.name, COUNT(*) as count FROM emp e " +
-                     "JOIN dept d ON e.dept_id = d.id " +
+                     "JOIN emp e2 ON e.id = e2.id " +
                      "WHERE e.salary > 5000 " +
                      "GROUP BY e.name " +
                      "ORDER BY count DESC " +

@@ -58,3 +58,12 @@ deploy/mysql-init/*.sql
 
 # 本地 Agent 工具目录
 .workbuddy/
+
+# 前端构建缓存
+frontend/.tmp-esbuild/
+frontend/.tmpbuild/
+frontend/.vite/
+
+# 本地临时脚本与地址清单
+.audit_urls.ps1
+.urls_front.txt

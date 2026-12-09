@@ -18,9 +18,9 @@ import java.util.regex.Pattern;
 public class SqlSecurityValidator {
     
     private static final Set<String> ALLOWED_TABLES = new HashSet<>(Arrays.asList(
-            "emp", "dept", "student", "clazz", "emp_expr",
+            "emp", "student", "clazz",
             "course", "course_schedule", "attendance", "exam", "score",
-            "violation_log", "payment", "employment", "notice",
+            "notice",
             "hxt_knowledge_doc", "hxt_tool_call_log", "hxt_token_usage"
     ));
     

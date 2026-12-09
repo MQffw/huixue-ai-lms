@@ -34,11 +34,9 @@ class DomainToolsTest {
     // ===== 员工域 =====
     @InjectMocks private EmployeeTools employeeTools;
     @Mock private EmpMapper empMapper;
-    @Mock private EmpExprMapper empExprMapper;
 
     // ===== 班级域 =====
     @InjectMocks private ClazzTools clazzTools;
-    @Mock private DeptMapper deptMapper;
 
     // ===== 课程域 =====
     @InjectMocks private CourseTools courseTools;
@@ -49,15 +47,24 @@ class DomainToolsTest {
     @InjectMocks private AffairsTools affairsTools;
     @Mock private AttendanceMapper attendanceMapper;
     @Mock private ScoreMapper scoreMapper;
-    @Mock private ViolationLogMapper violationLogMapper;
-    @Mock private PaymentMapper paymentMapper;
-    @Mock private EmploymentMapper employmentMapper;
+
+    // ===== 数据范围（A4/P0）=====
+    @Mock private com.huixuetong.security.scope.ScopeHelper scopeHelper;
 
     // ===== 通知域 =====
     @InjectMocks private NoticeTools noticeTools;
     @Mock private NoticeMapper noticeMapper;
     @Mock private com.huixuetong.security.sql.SecureSqlExecutor secureSqlExecutor;
     @Mock private ExamMapper examMapper;
+
+    @BeforeEach
+    void stubDefaultScope() {
+        // 默认按「教师/管理员视角」：不限制范围
+        lenient().when(scopeHelper.isStudent()).thenReturn(false);
+        lenient().when(scopeHelper.currentStudentId()).thenReturn(null);
+        lenient().when(scopeHelper.canSeeStudent(any())).thenReturn(true);
+        lenient().when(scopeHelper.canSeeClazz(any())).thenReturn(true);
+    }
 
     // ==================== 学员工具 ====================
 
@@ -75,15 +82,6 @@ class DomainToolsTest {
         when(studentMapper.getById(999)).thenReturn(null);
         String result = studentTools.getStudentById(999);
         assertTrue(result.contains("未找到"));
-    }
-
-    @Test @DisplayName("countStudentsByDegree - 有数据")
-    void countStudentsByDegree() {
-        when(studentMapper.countStudentDegreeData()).thenReturn(List.of(
-            java.util.Map.of("pos", "本科", "num", 356)
-        ));
-        String result = studentTools.countStudentsByDegree();
-        assertTrue(result.contains("本科: 356人"));
     }
 
     // ==================== 员工工具 ====================
@@ -165,62 +163,6 @@ class DomainToolsTest {
         String result = affairsTools.getStudentScores(1);
         assertTrue(result.contains("90分"));
         assertTrue(result.contains("第1名"));
-    }
-
-    // ==================== 违纪工具 ====================
-
-    @Test @DisplayName("getStudentViolations - 违纪记录")
-    void getStudentViolations() {
-        Student s = new Student(); s.setName("段誉");
-        when(studentMapper.getById(1)).thenReturn(s);
-        ViolationLog vl = new ViolationLog(); vl.setViolationDate(LocalDate.of(2026, 1, 15));
-        vl.setViolationType("迟到"); vl.setDeductScore(2);
-        when(violationLogMapper.findByStudentId(1)).thenReturn(List.of(vl));
-        String result = affairsTools.getStudentViolations(1);
-        assertTrue(result.contains("扣2分"));
-        assertTrue(result.contains("累计扣分：2"));
-    }
-
-    // ==================== 缴费工具 ====================
-
-    @Test @DisplayName("getStudentPaymentStatus - 缴费状态")
-    void getStudentPaymentStatus() {
-        Student s = new Student(); s.setName("段誉");
-        when(studentMapper.getById(1)).thenReturn(s);
-        Payment p = new Payment(); p.setPaymentDate(LocalDate.of(2026, 1, 1)); p.setPaymentType("学费");
-        p.setAmount(java.math.BigDecimal.valueOf(8000)); p.setPaymentMethod("微信"); p.setStatus(1);
-        when(paymentMapper.findByStudentId(1)).thenReturn(List.of(p));
-        String result = affairsTools.getStudentPaymentStatus(1);
-        assertTrue(result.contains("微信"));
-        assertTrue(result.contains("已确认缴费合计：8000元"));
-    }
-
-    // ==================== 就业工具 ====================
-
-    @Test @DisplayName("getStudentEmployment - 就业信息")
-    void getStudentEmployment() {
-        Student s = new Student(); s.setName("段誉");
-        when(studentMapper.getById(1)).thenReturn(s);
-        Employment em = new Employment(); em.setCompany("阿里"); em.setPosition("工程师");
-        em.setSalary(15000); em.setCity("杭州"); em.setEmploymentDate(LocalDate.of(2026, 3, 1)); em.setStatus(1);
-        when(employmentMapper.findByStudentId(1)).thenReturn(em);
-        String result = affairsTools.getStudentEmployment(1);
-        assertTrue(result.contains("阿里"));
-        assertTrue(result.contains("15000元/月"));
-        assertTrue(result.contains("在职"));
-    }
-
-    @Test @DisplayName("getClassEmploymentRate - 就业率")
-    void getClassEmploymentRate() {
-        Clazz clazz = new Clazz(); clazz.setName("Java1班"); clazz.setId(1);
-        when(clazzMapper.getById(1)).thenReturn(clazz);
-        Student st = new Student(); st.setId(1); st.setClazzId(1);
-        when(studentMapper.pageList(any())).thenReturn(List.of(st));
-        when(employmentMapper.getEmploymentStats(1)).thenReturn(java.util.Map.of(
-            "employed_count", 30, "avg_salary", 12000, "max_salary", 20000, "min_salary", 8000
-        ));
-        String result = affairsTools.getClassEmploymentRate(1);
-        assertTrue(result.contains("就业率"));
     }
 
     // ==================== 通知工具 ====================

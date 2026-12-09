@@ -1,5 +1,7 @@
 package com.huixuetong.controller;
 
+import com.huixuetong.security.annotation.RequiresRole;
+
 import com.huixuetong.pojo.Clazz;
 import com.huixuetong.pojo.ClazzQueryParam;
 import com.huixuetong.pojo.PageResult;
@@ -19,9 +21,13 @@ import java.util.List;
 @RestController
 @Validated
 @Tag(name = "班级管理", description = "班级的增删改查接口")
+@RequiresRole(value = {"ADMIN"}, description = "班级管理")
 public class ClazzController {
     @Autowired
     private ClazzService clazzService;
+
+    @Autowired
+    private com.huixuetong.service.ProgramService programService;
 
     // 班级分页条件查询
     @Operation(summary = "班级分页查询")
@@ -77,8 +83,25 @@ public class ClazzController {
         return Result.success();
     }
 
+    /**
+     * 班级绑定培养方案 + 设置当前学期进度
+     */
+    @Operation(summary = "班级绑定培养方案")
+    @PostMapping("/{id}/bind-program")
+    public Result bindProgram(@PathVariable Integer id, @RequestBody java.util.Map<String, Object> body) {
+        Integer programId = body.get("programId") instanceof Number n ? n.intValue() : null;
+        Integer currentTermNo = body.get("currentTermNo") instanceof Number n ? n.intValue() : null;
+        try {
+            programService.bindClazz(id, programId, currentTermNo);
+            return Result.success();
+        } catch (IllegalArgumentException e) {
+            return Result.error(e.getMessage());
+        }
+    }
+
     // 查询所有班级（用于下拉选择）
     @Operation(summary = "查询所有班级")
+    @RequiresRole(value = {"ADMIN", "TEACHER"}, description = "班级下拉")
     @GetMapping("/list")
     public Result list() {
         log.info("查询所有班级");

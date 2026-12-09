@@ -1,4 +1,5 @@
 <script setup>
+import { onHeaderDragend } from '@/utils/elTable'
 import { ref, onMounted } from 'vue'
 import { queryPageApi, addApi, queryInfoApi, updateApi, deleteApi, deleteBatchApi } from '@/api/course'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -21,15 +22,16 @@ const clear = () => { searchForm.value = { name: '', subject: null }; queryPage(
 
 const deleteByIds = () => {
   if (!selectIds.value.length) return ElMessage.warning('请选择课程')
-  ElMessageBox.confirm(`确定删除选中的 ${selectIds.value.length} 门课程吗？关联排课记录也将删除。`, '提示', { type: 'warning' }).then(async () => {
-    await deleteBatchApi(selectIds.value.join(','))
-    ElMessage.success('删除成功'); queryPage()
+  ElMessageBox.confirm(`确定删除选中的 ${selectIds.value.length} 门课程吗？已被排课引用的课程会被拒绝。`, '提示', { type: 'warning' }).then(async () => {
+    const r = await deleteBatchApi(selectIds.value.join(','))
+    if (r.code) { ElMessage.success('删除成功'); queryPage() } else { ElMessage.error(r.msg || '删除失败') }
   }).catch(() => ElMessage.info('取消删除'))
 }
 
 const delById = (id) => {
-  ElMessageBox.confirm('确定删除该课程吗？关联排课记录也将删除。', '删除课程', { type: 'warning' }).then(async () => {
-    await deleteApi(id); ElMessage.success('删除成功'); queryPage()
+  ElMessageBox.confirm('确定删除该课程吗？已被排课引用的课程会被拒绝。', '删除课程', { type: 'warning' }).then(async () => {
+    const r = await deleteApi(id)
+    if (r.code) { ElMessage.success('删除成功'); queryPage() } else { ElMessage.error(r.msg || '删除失败') }
   }).catch(() => ElMessage.info('取消删除'))
 }
 
@@ -89,7 +91,7 @@ onMounted(() => queryPage())
     </div>
 
     <div class="table-card">
-      <el-table :data="tableData" border @selection-change="handleSelectionChange">
+      <el-table :data="tableData" border @selection-change="handleSelectionChange" @header-dragend="onHeaderDragend">
         <el-table-column type="selection" width="45" align="center" />
         <el-table-column type="index" label="序号" width="55" align="center" />
         <el-table-column prop="name" label="课程名称" min-width="180" />

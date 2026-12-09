@@ -266,7 +266,7 @@ mvn spring-boot:run
 `application-mysql8.yml` 保留为空文件，只为兼容旧命令
 `mvn spring-boot:run "-Dspring-boot.run.profiles=mysql8"`，它不再覆盖任何配置。
 
-Redis 手工启动（走本机依赖时需要；走 Docker 时由 `scripts/dev-up.bat` 提供，不用管这段）：
+Redis 手工启动（走本机依赖、且 Docker 容器未运行时才需要；走 Docker 时 Redis 由容器提供，不用管这段）：
 
 ```powershell
 D:\Redis-8.8.0-Windows-x64-cygwin\redis-server.exe D:\Redis-8.8.0-Windows-x64-cygwin\redis.conf
@@ -419,6 +419,10 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d mysql redis
 
 共 **26 张表**，非 utf8mb4 表 **0**；`emp.role='ADMIN'` 1 人（shinaian）；
 中文完整性抽查：班级名含"班" 2 条、员工名含"宋" 1 条。
+
+> **口径提示（2026-12-07 补注）**：以上是 2026-11-08 迁移当天的快照，其中 `payment` 表已在 V3/V4 下线。
+> 当前实库为 **28 张业务表**（另有 `schema_version` 与两张 `bak_*` 备份表），最新数据字典见
+> [../design/数据库设计说明.md](../design/数据库设计说明.md)。
 
 **能力验证**
 

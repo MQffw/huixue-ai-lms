@@ -39,6 +39,21 @@ public interface ExamMapper {
         """)
     List<Exam> findByClazzId(Integer clazzId);
 
+    /** 可见班级范围的考试（教师数据范围；空集合会返回空列表） */
+    @Select("""
+        <script>
+        SELECT e.id, e.name, e.clazz_id, e.course_id, e.exam_date, e.full_score,
+               e.pass_score, e.create_time, c.name AS clazz_name, co.name AS course_name
+        FROM exam e
+        LEFT JOIN clazz c ON e.clazz_id = c.id
+        LEFT JOIN course co ON e.course_id = co.id
+        WHERE e.clazz_id IN
+        <foreach collection="list" item="cid" open="(" separator="," close=")">#{cid}</foreach>
+        ORDER BY e.exam_date DESC
+        </script>
+        """)
+    List<Exam> findByClazzIds(List<Integer> clazzIds);
+
     @Insert("INSERT INTO exam (name, clazz_id, course_id, exam_date, full_score, pass_score, create_time) " +
             "VALUES (#{name}, #{clazzId}, #{courseId}, #{examDate}, #{fullScore}, #{passScore}, NOW())")
     @Options(useGeneratedKeys = true, keyProperty = "id")

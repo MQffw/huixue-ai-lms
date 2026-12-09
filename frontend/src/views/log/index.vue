@@ -1,4 +1,5 @@
 <script setup>
+import { onHeaderDragend } from '@/utils/elTable'
 import { onMounted, ref } from 'vue'
 import { queryPageApi} from '@/api/log'
 import { ElMessage } from 'element-plus'
@@ -58,10 +59,10 @@ const queryPage = async () => {
 
     <div class="table-card">
     <!-- 列表展示 -->
-    <el-table :data="tableData" border style="width: 100%" fit size="small" v-loading="false">
+    <el-table :data="tableData" border style="width: 100%" fit size="small" v-loading="false" @header-dragend="onHeaderDragend">
       <el-table-column prop="operateEmpName" label="操作人" align="center" width="80px"/>
       <el-table-column prop="operateTime" label="操作时间" align="center" width="150px"/>
-      <el-table-column prop="className" label="类名" align="center" width="300px" />
+      <el-table-column prop="className" label="类名" align="center" min-width="300" />
       <el-table-column prop="methodName" label="方法名" align="center" width="100px" />
       <el-table-column prop="costTime"  label="操作耗时(ms)" align="center" width="100px"/>
       <el-table-column prop="methodParams" label="请求参数" align="center" width="280px">

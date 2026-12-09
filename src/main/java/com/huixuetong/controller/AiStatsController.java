@@ -1,5 +1,7 @@
 package com.huixuetong.controller;
 
+import com.huixuetong.security.annotation.RequiresRole;
+
 import com.huixuetong.mapper.AiStatsMapper;
 import com.huixuetong.pojo.Result;
 import io.swagger.v3.oas.annotations.Operation;
@@ -15,6 +17,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/ai-stats")
 @Tag(name = "AI统计", description = "AI使用情况统计接口")
+@RequiresRole(value = {"ADMIN"}, description = "用量统计分析")
 public class AiStatsController {
 
     @Autowired

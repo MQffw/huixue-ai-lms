@@ -15,5 +15,6 @@ public class StudentQueryParam extends PageQueryParam {
     private LocalDate beginDate;
     private LocalDate endDate;
     private Integer clazzId;
-    private Integer degree;
+    /** 入学年份（年级）筛选 */
+    private Integer enrollYear;
 }

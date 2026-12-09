@@ -1,5 +1,7 @@
 package com.huixuetong.controller;
 
+import com.huixuetong.security.annotation.RequiresRole;
+
 import com.huixuetong.pojo.Course;
 import com.huixuetong.pojo.PageResult;
 import com.huixuetong.pojo.Result;
@@ -17,6 +19,7 @@ import java.util.List;
 @RequestMapping("/courses")
 @RestController
 @Tag(name = "课程管理", description = "课程的增删改查接口")
+@RequiresRole(value = {"ADMIN", "TEACHER"}, description = "课程管理")
 public class CourseController {
 
     @Autowired
@@ -67,14 +70,16 @@ public class CourseController {
         return Result.success();
     }
 
-    @Operation(summary = "删除课程")
+    @Operation(summary = "删除课程", description = "仅管理员；课程已被排课引用时拒绝删除")
+    @RequiresRole(value = {"ADMIN"}, description = "删除课程")
     @DeleteMapping("/{id}")
     public Result delete(@PathVariable Integer id) {
         courseService.deleteById(id);
         return Result.success();
     }
 
-    @Operation(summary = "批量删除课程")
+    @Operation(summary = "批量删除课程", description = "仅管理员")
+    @RequiresRole(value = {"ADMIN"}, description = "批量删除课程")
     @DeleteMapping("/batch/{ids}")
     public Result deleteBatch(@PathVariable String ids) {
         List<Integer> idList = Arrays.stream(ids.split(",")).map(Integer::parseInt).toList();

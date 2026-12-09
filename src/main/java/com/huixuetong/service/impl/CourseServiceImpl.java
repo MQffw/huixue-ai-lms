@@ -54,7 +54,10 @@ public class CourseServiceImpl implements CourseService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void deleteById(Integer id) {
-        courseScheduleMapper.deleteByCourseId(id);  // 级联删除排课
+        int used = courseScheduleMapper.countByCourseId(id);
+        if (used > 0) {
+            throw new IllegalArgumentException("该课程已被 " + used + " 条课表引用，请先删除相关排课或停用课程");
+        }
         courseMapper.deleteById(id);
         aiAnswerCache.clear();
     }
@@ -63,7 +66,10 @@ public class CourseServiceImpl implements CourseService {
     @Transactional(rollbackFor = Exception.class)
     public void deleteByIds(List<Integer> ids) {
         for (Integer id : ids) {
-            courseScheduleMapper.deleteByCourseId(id);  // 级联删除排课
+            int used = courseScheduleMapper.countByCourseId(id);
+            if (used > 0) {
+                throw new IllegalArgumentException("课程 id=" + id + " 已被 " + used + " 条课表引用，请先删除相关排课");
+            }
         }
         courseMapper.deleteByIds(ids);
         aiAnswerCache.clear();

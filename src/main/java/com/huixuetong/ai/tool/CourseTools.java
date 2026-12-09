@@ -29,6 +29,9 @@ public class CourseTools {
     @Autowired
     private ClazzMapper clazzMapper;
 
+    @Autowired
+    private com.huixuetong.security.scope.ScopeHelper scopeHelper;
+
     /**
      * 查所有课程列表
      */
@@ -70,6 +73,12 @@ public class CourseTools {
     public String getTodaySchedule() {
         LocalDate today = LocalDate.now();
         List<CourseSchedule> list = scheduleMapper.findByDate(today);
+        // 数据范围：学生只看自己班，教师只看负责班级，管理员全量
+        java.util.List<Integer> visible = scopeHelper.visibleClazzIds();
+        if (visible != null) {
+            final java.util.List<Integer> v = visible;
+            list = list.stream().filter(cs -> v.contains(cs.getClazzId())).collect(java.util.stream.Collectors.toList());
+        }
         if (list.isEmpty()) return "今天没有排课安排";
         StringBuilder sb = new StringBuilder("今日排课（" + today + "）：\n");
         String lastClazz = "";
@@ -95,6 +104,7 @@ public class CourseTools {
             返回：按日期分组，每行 "  HH:MM-HH:MM 课程 教师 教室"；无排课返回 "该班级暂无排课数据"
             """)
     public String getClassSchedule(Integer clazzId) {
+        if (!scopeHelper.canSeeClazz(clazzId)) return "该班级不在你的范围内";
         List<CourseSchedule> list = scheduleMapper.findByClazzId(clazzId);
         if (list.isEmpty()) return "该班级暂无排课数据";
         Clazz clazz = clazzMapper.getById(clazzId);

@@ -20,10 +20,12 @@ public class CourseSchedule {
     private Integer clazzId;
     private Integer courseId;
     private Integer teacherId;
+    private Integer termId;
     private LocalDate classDate;
     private LocalTime startTime;
     private LocalTime endTime;
     private String room;
+    private Integer roomId;
     private LocalDateTime createTime;
 
     // 关联查询字段

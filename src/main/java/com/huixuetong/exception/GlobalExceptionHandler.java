@@ -54,6 +54,16 @@ public class GlobalExceptionHandler {
     }
     
     /**
+     * 越权访问 - 403
+     */
+    @ExceptionHandler(ForbiddenException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public Result handleForbidden(ForbiddenException e) {
+        log.warn("越权访问: {}", e.getMessage());
+        return Result.error(ErrorCode.FORBIDDEN.getCode(), e.getMessage());
+    }
+
+    /**
      * 参数校验异常 - 400
      */
     @ExceptionHandler(MethodArgumentNotValidException.class)

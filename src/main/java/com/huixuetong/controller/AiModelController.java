@@ -23,10 +23,34 @@ import java.util.List;
 @RestController
 @RequestMapping("/ai/models")
 @RequiredArgsConstructor
+@RequiresRole(value = {"ADMIN"}, description = "模型接入配置")
 public class AiModelController {
 
     private final ModelRegistryService modelRegistryService;
     private final ModelKeyCipher keyCipher;
+
+    /**
+     * 可用模型（教师 / 学生 / 管理员都可读）
+     * <p>
+     * AI 对话页的模型下拉只需「类型 + 名称」，不能暴露 baseUrl / apiKey 等接入细节，
+     * 也不应该让非管理员碰到「配置」相关的能力。
+     */
+    @Operation(summary = "可用模型", description = "AI 对话页下拉用：仅返回启用的模型类型与名称")
+    @GetMapping("/available")
+    @RequiresRole(value = {"ADMIN", "TEACHER", "STUDENT"}, description = "可用模型列表")
+    public Result available() {
+        List<java.util.Map<String, Object>> list = new ArrayList<>();
+        for (ModelConfig cfg : modelRegistryService.list()) {
+            if (Boolean.FALSE.equals(cfg.getEnabled())) {
+                continue;
+            }
+            java.util.Map<String, Object> item = new java.util.LinkedHashMap<>();
+            item.put("type", cfg.getType());
+            item.put("name", cfg.getName() == null || cfg.getName().isBlank() ? cfg.getType() : cfg.getName());
+            list.add(item);
+        }
+        return Result.success(list);
+    }
 
     @Operation(summary = "模型列表", description = "返回当前启用的模型配置（apiKey 已脱敏）")
     @GetMapping

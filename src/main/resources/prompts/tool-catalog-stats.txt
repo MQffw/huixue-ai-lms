@@ -2,21 +2,20 @@
 
 以下工具可以查询系统中的业务数据。需要查询数据时，**必须调用相应工具获取真实数据后再回答**，不要凭空编造。
 
-## 学员统计（6 个）
-- `countStudentsByDegree`：各学历学员人数统计，无参数
-- `countStudentsByGender`：学员性别分布，无参数
-- `countStudentsByClazz`：各班级学员人数统计，无参数
+## 学员（3 个）
 - `getStudentById`：按学员ID查详情，参数 studentId(整数)
 - `findStudentsByName`：按姓名模糊查，参数 name(字符串)
 - `findStudentsByClazzId`：按班级查学员，参数 clazzId(整数)
 
-## 员工统计（6 个）
+## 员工统计（5 个）
 - `countEmpsByJob`：各职位员工人数统计，无参数
 - `countEmpsByGender`：员工性别分布，无参数
-- `listEmpsWithWorkExperience`：查所有有工作经历的员工汇总，无参数
 - `getEmpById`：按员工ID查详情，参数 empId(整数)
 - `findEmpsByName`：按姓名模糊查员工，参数 name(字符串)
 - `listAllEmps`：查全部员工列表，无参数
+
+## 兜底查询（1 个）
+- `executeReadOnlyQuery`：业务工具覆盖不到时（如课程数量、班级列表等统计），生成只读 SQL 查询，参数 sql(字符串，仅 SELECT，末尾加 LIMIT 100)。**教师账号不能用它查 student/score/attendance/exam 学生数据表，学员/成绩/考勤统计请用业务工具**
 
 ## 工具选择规则
 1. count* 工具比 find* 工具直接返回统计结果更快，优先选 count 类

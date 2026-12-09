@@ -27,7 +27,7 @@ class SecureSqlExecutorTest {
     @Test
     @DisplayName("测试执行合法查询")
     void testExecuteValidQuery() {
-        String sql = "SELECT * FROM dept";
+        String sql = "SELECT * FROM clazz";
         String result = secureSqlExecutor.executeQuery(sql);
 
         assertNotNull(result);
@@ -39,7 +39,7 @@ class SecureSqlExecutorTest {
     @Test
     @DisplayName("测试执行带参数查询")
     void testExecuteQueryWithParams() {
-        String sql = "SELECT * FROM emp WHERE dept_id = ?";
+        String sql = "SELECT * FROM emp WHERE gender = ?";
         List<Object> params = Arrays.asList(1);
         String result = secureSqlExecutor.executeQuery(sql, params);
 
@@ -117,7 +117,7 @@ class SecureSqlExecutorTest {
         assertNotNull(tables);
         assertTrue(tables.size() >= 4);
         assertTrue(tables.contains("emp"));
-        assertTrue(tables.contains("dept"));
+        assertTrue(tables.contains("exam"));
         assertTrue(tables.contains("student"));
         assertTrue(tables.contains("clazz"));
 

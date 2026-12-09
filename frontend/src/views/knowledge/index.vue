@@ -1,6 +1,8 @@
 <script setup>
+import { onHeaderDragend } from '@/utils/elTable'
 import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import NoticePane from './notice-pane.vue'
 import {
   listDocumentsApi,
   uploadDocumentApi,
@@ -8,6 +10,7 @@ import {
   searchKnowledgeApi
 } from '@/api/knowledge'
 
+const activeTab = ref('doc')
 const documents = ref([])
 const loading = ref(false)
 
@@ -123,18 +126,21 @@ onMounted(loadDocuments)
   <div class="page-container">
     <div class="page-header-bar">
       <div class="page-title-group">
-        <h2><span class="title-accent"></span>知识库管理</h2>
-        <span class="page-subtitle">AI 回答制度类问题时会优先检索这里的文档</span>
+        <h2><span class="title-accent"></span>文档管理</h2>
+        <span class="page-subtitle">AI 回答制度类问题时会优先检索这里的文档；公告/制度在此发布</span>
       </div>
-      <div>
+      <div v-if="activeTab === 'doc'">
         <el-button class="btn-add" @click="openUpload">+ 上传文档</el-button>
         <el-button @click="openSearch">检索预览</el-button>
         <el-button @click="loadDocuments">刷新</el-button>
       </div>
     </div>
 
+    <el-tabs v-model="activeTab" class="doc-tabs">
+      <el-tab-pane label="知识文档" name="doc">
+
     <div class="table-card" style="margin-top: 16px">
-      <el-table v-loading="loading" :data="documents" border>
+      <el-table v-loading="loading" :data="documents" border @header-dragend="onHeaderDragend">
         <el-table-column type="index" label="序号" width="60" align="center" />
         <el-table-column prop="fileName" label="文件名" min-width="240" show-overflow-tooltip />
         <el-table-column label="分类" width="110" align="center">
@@ -162,6 +168,13 @@ onMounted(loadDocuments)
 
       <el-empty v-if="!loading && !documents.length" description="还没有文档，点右上角上传制度文件" />
     </div>
+
+      </el-tab-pane>
+
+      <el-tab-pane label="公告制度" name="notice" lazy>
+        <NoticePane />
+      </el-tab-pane>
+    </el-tabs>
 
     <!-- 上传 -->
     <el-dialog v-model="uploadVisible" title="上传知识库文档" width="520px" :close-on-click-modal="false">

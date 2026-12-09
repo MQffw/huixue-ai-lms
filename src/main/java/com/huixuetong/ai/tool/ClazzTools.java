@@ -1,9 +1,7 @@
 package com.huixuetong.ai.tool;
 
 import com.huixuetong.mapper.ClazzMapper;
-import com.huixuetong.mapper.DeptMapper;
 import com.huixuetong.pojo.Clazz;
-import com.huixuetong.pojo.Dept;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -11,7 +9,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 班级 / 部门域 Tool（4 个）
+ * 班级域 Tool（2 个）
  */
 @Component
 public class ClazzTools {
@@ -20,7 +18,7 @@ public class ClazzTools {
     private ClazzMapper clazzMapper;
 
     @Autowired
-    private DeptMapper deptMapper;
+    private com.huixuetong.security.scope.ScopeHelper scopeHelper;
 
     /**
      * 查所有班级列表
@@ -30,6 +28,12 @@ public class ClazzTools {
             返回：每行一个班级，ID=.., 班级名称=.., 教室=.., 班主任=.., 学科=.., 开课日期=.., 结课日期=..
             """)
     public String listAllClazz() {
+        if (scopeHelper.isStudent()) {
+            java.util.List<Integer> mine = scopeHelper.visibleClazzIds();
+            if (mine == null || mine.isEmpty()) return "你还没有分配班级";
+            Clazz c = clazzMapper.getById(mine.get(0));
+            return c == null ? "未找到你的班级" : formatClazz(c);
+        }
         List<Clazz> list = clazzMapper.listAll();
         if (list.isEmpty()) return "暂无班级数据";
         return "共" + list.size() + "个班级：\n" +
@@ -45,40 +49,10 @@ public class ClazzTools {
             返回：ID=.., 班级名称=.., 教室=.., 班主任=.., 学科=.., 开课/结课日期
             """)
     public String getClazzById(Integer clazzId) {
+        if (!scopeHelper.canSeeClazz(clazzId)) return "该班级不在你的范围内";
         Clazz c = clazzMapper.getById(clazzId);
         if (c == null) return "未找到ID为" + clazzId + "的班级";
         return formatClazz(c);
-    }
-
-    /**
-     * 查所有部门
-     */
-    @Tool(description = """
-            查询所有部门列表。无参数。
-            返回：每行 "ID=X, 名称=XX"
-            """)
-    public String listAllDepts() {
-        List<Dept> list = deptMapper.findAll();
-        if (list.isEmpty()) return "暂无部门数据";
-        StringBuilder sb = new StringBuilder("共" + list.size() + "个部门：\n");
-        for (Dept d : list) {
-            sb.append("ID=").append(d.getId()).append(", 名称=").append(d.getName()).append("\n");
-        }
-        return sb.toString();
-    }
-
-    /**
-     * 按部门 ID 查询
-     */
-    @Tool(description = """
-            按部门ID查询单个部门。
-            参数：deptId（整数，必填）
-            返回："部门ID=X, 名称=XX"
-            """)
-    public String getDeptById(Integer deptId) {
-        Dept d = deptMapper.getById(deptId);
-        if (d == null) return "未找到ID为" + deptId + "的部门";
-        return "部门ID=" + d.getId() + ", 名称=" + d.getName();
     }
 
     private String formatClazz(Clazz c) {
